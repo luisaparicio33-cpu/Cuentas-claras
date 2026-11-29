@@ -1311,7 +1311,7 @@ async function confirmarFechas(id){const m=met(id);const cs=ciclosFechas(m);cons
 function openTarjeta(id,pl){TJPL=pl===undefined?null:pl;const m=met(id);const ad=m.adicionales||[];
   const rs=resumenesTarjeta(m,today(),6,TJPL);const prox=rs[0];
   let h=`<div class="grab"></div><h3>${esc(m.nombre)}<button class="x" onclick="closeSheet()">✕</button></h3>
-  <div class="small">Cierre habitual día ${m.cierre} · Vencimiento día ${m.venc}</div>`+(TJPL===null?bloqueFechas(m)+limBloque(m):'');
+  <div class="small">Cierre habitual día ${m.cierre} · Vencimiento día ${m.venc}</div>`+(TJPL===null?bloqueCorr(m.id)+bloqueFechas(m)+limBloque(m):'');
   if(ad.length)h+=`<div class="hscroll mt">${[[null,'Consolidado'],['','Titular'],...ad.map(a=>[a,a])].map(([v,l])=>`<button class="pill ${TJPL===v?'on':''}" onclick='openTarjeta("${id}",${JSON.stringify(v)})'>${esc(l)}</button>`).join('')}</div>`;
   if(TJPL===null&&ad.length&&prox){const g={};prox.items.forEach(c=>{const k=c.pl||'';g[k]=g[k]||{a:0,u:0};if(c.mon===M2())g[k].u+=c.imp;else g[k].a+=c.imp});
     h+=`<table class="t mt"><tr><th>Plástico</th><th style="text-align:right">${M1()}</th><th style="text-align:right">${M2()||''}</th></tr>${['',...ad].filter(p=>g[p]).map(p=>`<tr><td>💳 ${esc(plLbl(m,p))}</td><td class="n">${fmt(g[p].a)}</td><td class="n">${g[p].u?fmt2(g[p].u,M2()):'—'}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${fmt(prox.ars)}</b></td><td class="n"><b>${prox.usd?fmt2(prox.usd,M2()):'—'}</b></td></tr></table>`}
@@ -1500,12 +1500,12 @@ function quienPl(m,pl){return pl||(S.cloud&&S.cloud.nombre)||S.miembros[0]||''}
 function confFijo(rid,li,key){const r=S.resumenes.find(x=>x.id===rid);const m=met(r.metodo);const res=conciliar(r);const o=res.fx.concat(res.aj).find(o=>o.l.i===li&&o.c.key===key);if(!o)return;
   const l=r.lineas[li];const pl=l.pl!==undefined&&l.pl!==null?l.pl:(o.c.mov.plastico||'');
   if(o.c.fijo){S.movs.push({id:uid(),tipo:'gasto',fecha:l.fecha,hora:'',importe:Math.abs(l.importe),moneda:l.mon||M1(),desc:o.c.mov.desc,quien:quienPl(m,pl),cat:o.c.mov.cat||'otros',metodo:m.id,cuotas:1,plastico:pl,fijo:o.c.fijo,fijoMes:o.c.ym})}
-  else{const mv=S.movs.find(x=>x.id===o.c.mov.id);if(mv){mv.importe=Math.abs(l.importe);delete mv.est}}
+  else{const mv=S.movs.find(x=>x.id===o.c.mov.id);if(mv){mv.importe=Math.abs(l.importe);delete mv.est;marcarCorr(mv)}}
   save();openResumen(rid);render()}
 function confFijosTodos(rid){const r=S.resumenes.find(x=>x.id===rid);const res=conciliar(r);const ks=res.fx.map(o=>[o.l.i,o.c.key]);ks.forEach(([i,k])=>confFijo(rid,i,k));toast(EN()?`${ks.length} automatic debits confirmed`:`${ks.length} débitos automáticos confirmados`)}
 function unirFijo(rid,movId,fijoId,ym){const mv=S.movs.find(x=>x.id===movId);if(!mv)return;mv.fijo=fijoId;mv.fijoMes=ym;save();toast(EN()?'Linked: the projection no longer duplicates':'Unidos: el proyectado ya no se duplica');openResumen(rid);render()}
-function fixCuotas(rid,movId,n){const mv=S.movs.find(x=>x.id===movId);if(!mv)return;mv.cuotas=n;save();toast(EN()?`Changed to ${n} installments`:`Pasado a ${n} cuotas`);openResumen(rid);render()}
-function borrarDup(rid,movId){ask(EN()?'Delete this expense? It is not on the statement.':'¿Borrar este gasto? No figura en el resumen.',EN()?'Delete':'Borrar',1).then(ok=>{if(!ok)return;const prev=S.movs.find(x=>x.id===movId);S.movs=S.movs.filter(x=>x.id!==movId);try{cloudTrack(prev,null)}catch(e){}save();openResumen(rid);render()})}
+function fixCuotas(rid,movId,n){const mv=S.movs.find(x=>x.id===movId);if(!mv)return;mv.cuotas=n;marcarCorr(mv);save();toast(EN()?`Changed to ${n} installments`:`Pasado a ${n} cuotas`);openResumen(rid);render()}
+function borrarDup(rid,movId){ask(EN()?'Delete this expense? It is not on the statement.':'¿Borrar este gasto? No figura en el resumen.',EN()?'Delete':'Borrar',1).then(ok=>{if(!ok)return;const prev=S.movs.find(x=>x.id===movId);marcarDelSh(prev);S.movs=S.movs.filter(x=>x.id!==movId);try{cloudTrack(prev,null)}catch(e){}save();openResumen(rid);render()})}
 function openResumen(id){
   const r=S.resumenes.find(x=>x.id===id);if(!r)return;const m=met(r.metodo);const res=conciliar(r);const en=EN();
   const tA=r.lineas.filter(l=>(l.mon||M1())!==M2()).reduce((a,l)=>a+l.importe,0),tU=r.lineas.filter(l=>l.mon===M2()).reduce((a,l)=>a+l.importe,0);
@@ -1516,6 +1516,7 @@ function openResumen(id){
     h+=okT?`<div class="sug g mt"><span class="e">✅</span><div><b>${en?'The app matches the statement':'La app coincide con el resumen'}</b><p>${en?'Total in the app for this closing':'Total en la app para este cierre'}: ${fmt(ap.ars)}${ap.usd?' + '+fmt2(ap.usd,M2()):''}.</p></div></div>`
     :`<div class="sug b mt"><span class="e">⚠️</span><div><b>${en?'Difference with the app':'Diferencia con la app'}: ${fmt(dA)}${Math.abs(dU)>=0.05?' · '+fmt2(dU,M2()):''}</b><p>${en?'Bank':'Banco'}: ${fmt(tA)}${tU?' + '+fmt2(tU,M2()):''} · App: ${fmt(ap.ars)}${ap.usd?' + '+fmt2(ap.usd,M2()):''}${ap.est>0.5?` (${en?'incl.':'incluye'} ${fmt(ap.est)} ${en?'estimated':'estimado'})`:''}.</p>${(()=>{const ars=c=>(c.mon||M1())===M2()?0:c.imp;const sR=res.sinReg.filter(l=>(l.mon||M1())!==M2()).reduce((a,l)=>a+l.importe,0),fT=res.falt.reduce((a,c)=>a+(c.sg<0?-1:1)*ars(c),0)+res.un.reduce((a,u)=>a+ars(u.c),0),aD=res.aj.concat(res.fx).reduce((a,o)=>a+((o.l.mon||M1())===M2()?0:Math.abs(o.l.importe)-o.c.imp),0);const otr=dA-(sR-fT+aD);
       return`<table class="t" style="margin-top:6px">${Math.abs(sR)>0.5?`<tr><td>⚠️ ${en?'Not loaded':'No cargados'}</td><td class="n">${fmt(sR)}</td></tr>`:''}${Math.abs(fT)>0.5?`<tr><td>✖ ${en?'Loaded, not on statement':'Cargados que no aparecen'}</td><td class="n">${fmt(-fT)}</td></tr>`:''}${Math.abs(aD)>0.5?`<tr><td>✏️ ${en?'Amount differences':'Diferencias de importe'}</td><td class="n">${fmt(aD)}</td></tr>`:''}${Math.abs(otr)>1?`<tr><td>❔ ${en?'Other (dates, other statements)':'Otras (fechas, otros resúmenes)'}</td><td class="n">${fmt(otr)}</td></tr>`:''}</table>${(()=>{const ym=r.cierre.slice(0,7);const ot=res.ok.filter(o=>o.c.cierre&&o.c.cierre.slice(0,7)!==ym);return ot.length?`<p class="small">${en?'In the app these fall in another statement':'En la app caen en otro resumen'}: ${ot.slice(0,6).map(o=>`${esc(o.l.desc)} ${fmt(o.c.imp)} (${en?'closing':'cierre'} ${fdia(o.c.cierre)})`).join(' · ')}. ${en?'Usually purchases made on the closing day.':'Suele pasar con compras hechas el mismo día del cierre.'}</p>`:''})()}`})()}<p>${en?'Resolve the items below; the difference should go to zero.':'Resolvé las partidas de abajo; la diferencia tiene que llegar a cero.'}</p></div></div>`}
+  h+=bloqueCorr(r.metodo);
   if(res.costos.total)h+=`<div class="sug b"><span class="e">🏦</span><div><b>${en?'Bank and tax charges':'Costos bancarios/impositivos'}: ${fmt(res.costos.total)}</b><p>${res.costos.items.slice(0,5).map(l=>esc(l.desc)).join(' · ')}</p></div></div>`;
   const ln=(l,extra)=>`${fdia(l.fecha)}${l.n?' · '+(en?'inst. ':'cuota ')+l.c+'/'+l.n:''} ${chipPl(res.plDe(l))}${extra||''}`;
   if(res.fx.length)h+=`<h3 style="font-size:15px;margin-top:12px">🔁 ${en?'Automatic debits found':'Débitos automáticos encontrados'} (${res.fx.length})</h3><p class="small" style="margin:0">${en?'They match your fixed expenses. Confirm them so they stop being projected.':'Coinciden con tus gastos fijos. Confirmalos para que dejen de figurar como proyectados (no se duplican).'}</p><div class="list">${res.fx.map(o=>`<div class="it"><div class="ico" style="background:var(--goodSoft)">🔁</div><div class="tx"><div class="t1">${esc(o.c.mov.desc)}</div><div class="t2">${ln(o.l)} · ${esc(o.l.desc)}</div></div><div class="am">${fmt2(Math.abs(o.l.importe),o.l.mon)}<br><button class="btn sm" onclick="confFijo('${r.id}',${o.l.i},'${o.c.key}')">${en?'Confirm':'Confirmar'}</button></div></div>`).join('')}</div>${res.fx.length>1?`<button class="btn sec full mt" onclick="confFijosTodos('${r.id}')">${en?'Confirm all':'Confirmar todos'} (${res.fx.length})</button>`:''}`;
@@ -1725,7 +1726,7 @@ function vAjustes(){
   <div class="card"><h2 data-h="compartidas">☁️ Tarjetas compartidas${hi('compartidas')}</h2><p class="small" style="margin-top:0">Para titulares con adicionales: los gastos del adicional te llegan al instante, con aviso en el teléfono.</p>
    <button class="btn full" onclick="openCuenta()">${cloudOK()?(CL().nombre?'☁️ Mi cuenta compartida':'Crear cuenta / ingresar'):'Configurar'}</button></div>
   <div class="card"><h2>❓ Ayuda</h2><p class="small" style="margin-top:0">Tutorial, guía de cada pantalla y glosario de palabras financieras.</p><button class="btn full" onclick="openAyuda()">Abrir ayuda</button></div>
-  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.4.1 · ${S.movs.length} movimientos</div>`;
+  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.5 · ${S.movs.length} movimientos</div>`;
   return h;
 }
 let MF=null;
@@ -1917,12 +1918,12 @@ async function pull(silent){if(!cloudOK())return 0;let sb,u;try{sb=await sbc();u
   const adics=(vs||[]).filter(v=>v.adicional===u.id&&c.vinculos[v.id]&&c.vinculos[v.id].rol==='adicional').map(v=>v.id);
   if(adics.length){const{data:ga,error:e3}=await sb.from('gastos_compartidos').select('*').in('vinculo',adics).gte('actualizado',c.lastPullA||'1970-01-01T00:00:00Z').order('actualizado',{ascending:true});
     if(e3){c.ultError=errTxt(e3);save()}else{let ultA=c.lastPullA||'',rec=0;
-      (ga||[]).forEach(g=>{if(g.actualizado>ultA)ultA=g.actualizado;if(g.autor===u.id)return;const L=c.vinculos[g.vinculo];if(!L)return;const lid='tl_'+String(g.vinculo).slice(0,8)+'_'+g.id;const ix=S.movs.findIndex(x=>x.id===lid);
+      let nc=0;(ga||[]).forEach(g=>{if(g.actualizado>ultA)ultA=g.actualizado;if(g.autor===u.id)return;const L=c.vinculos[g.vinculo];if(!L)return;const ac=aplicarCorrAdic(g);if(ac!==null){nc+=ac;return}const lid='tl_'+String(g.vinculo).slice(0,8)+'_'+g.id;const ix=S.movs.findIndex(x=>x.id===lid);
         if(g.borrado){if(ix>=0)S.movs.splice(ix,1);return}
         const mv={id:lid,tipo:'gasto',fecha:String(g.fecha).slice(0,10),hora:g.hora||'',importe:+g.importe,moneda:g.moneda||M1(),cuotas:+g.cuotas||1,cat:S.cats.some(x=>x.id===g.categoria&&x.tipo==='gasto')?g.categoria:'otros',desc:g.descripcion||g.cat_nombre||'',metodo:L.metodo,quien:activos()[0],recibido:{vinculo:g.vinculo,cat_nombre:g.cat_nombre,cat_e:g.cat_e}};
         if(g.ancla){mv.ancla=String(g.ancla).slice(0,10);mv.pend=+g.pend||mv.cuotas}if(g.imp_cuota)mv.impCuota=+g.imp_cuota;
         if(ix>=0)S.movs[ix]=mv;else{S.movs.push(mv);rec++}});
-      c.lastPullA=ultA;save();if(rec&&!silent)toast(`📥 ${rec} consumo${rec>1?'s':''} del resumen de ${(S.metodos.find(esAdic)||{compartida:{}}).compartida.titular||'el titular'}`);if(ga&&ga.length)render()}}
+      c.lastPullA=ultA;save();if(nc&&!silent)toast(EN()?`✏️ ${nc} corrections from the cardholder applied`:`✏️ ${nc} correcciones del titular aplicadas`);if(rec&&!silent)toast(`📥 ${rec} consumo${rec>1?'s':''} del resumen de ${(S.metodos.find(esAdic)||{compartida:{}}).compartida.titular||'el titular'}`);if(ga&&ga.length)render()}}
   const mias=(vs||[]).filter(v=>v.titular===u.id&&c.vinculos[v.id]).map(v=>v.id);
   if(!mias.length){save();return 0}
   try{const env=await syncHaciaAdic(sb);if(env&&!silent)toast(`📤 ${env} consumo${env>1?'s':''} enviado${env>1?'s':''} a tu adicional`)}catch(x){const t=errTxt(x);c.ultError=/origen|ancla|pend|imp_cuota|column|policy|row-level/i.test(t)?'Para enviar el historial al adicional falta ejecutar servidor/v4-historial.sql en Supabase. ('+t+')':t;save()}
@@ -1949,9 +1950,9 @@ async function syncHaciaAdic(sb){const c=CL();c.env=c.env||{};let n=0;
     el.forEach(m=>{const sg=sigMov(m);if(E[m.id]===sg)return;const ct=cat(m.cat);
       up.push({r:{vinculo:k,id:m.id,fecha:m.fecha,hora:m.hora||null,importe:+m.importe,moneda:m.moneda||M1(),cuotas:Math.min(60,Math.max(1,+m.cuotas||1)),categoria:m.cat||null,cat_nombre:ct.nombre,cat_e:ct.e,descripcion:m.desc||'',borrado:false,origen:'titular',ancla:m.ancla||null,pend:m.ancla?(+m.pend||null):null,imp_cuota:m.impCuota?+m.impCuota:null},sg})});
     for(let i=0;i<up.length;i+=200){const ch=up.slice(i,i+200);const{error}=await sb.from('gastos_compartidos').upsert(ch.map(x=>x.r));if(error)throw error;ch.forEach(x=>E[x.r.id]=x.sg);n+=ch.length;save()}
-    const del=Object.keys(E).filter(id=>!ids.has(id));
+    const del=Object.keys(E).filter(id=>!ids.has(id)&&!id.startsWith('cx_'));
     if(del.length){const{error}=await sb.from('gastos_compartidos').update({borrado:true}).eq('vinculo',k).in('id',del);if(error)throw error;del.forEach(id=>delete E[id]);save()}
-    L.envN=Object.keys(E).length;L.envT=new Date().toISOString()}
+    L.envN=Object.keys(E).filter(x=>!x.startsWith('cx_')).length;L.envT=new Date().toISOString()}
   return n}
 async function reenviarHist(k){const c=CL();if(c.env)delete c.env[k];save();try{const sb=await sbc();const n=await syncHaciaAdic(sb);toast(`📤 ${n} consumos enviados`);if(MF&&$('#sheetBg').classList.contains('on'))drawMetodo()}catch(x){errDlg('No se pudo enviar el historial',x)}}
 function verRecibido(mv){const r=mv.recibido;const m=met(mv.metodo);const tit=(m&&m.compartida&&m.compartida.titular)||'el titular';
@@ -2073,12 +2074,44 @@ async function genVapid(){try{const k=await crypto.subtle.generateKey({name:'ECD
     dlg(`<h3>🔑 Claves de notificación</h3><p class="small" style="margin-top:0"><b>1. Privada</b> → Supabase → Edge Functions → Secrets → nombre <b>VAPID_PRIVATE_JWK</b>. No la compartas con nadie.</p><textarea class="in" rows="3" readonly>${esc(priv)}</textarea><button class="btn sm sec mt" onclick="navigator.clipboard.writeText(_ccPriv).then(()=>toast('Privada copiada'))">Copiar privada</button>
      <p class="small"><b>2. Pública</b> → ya quedó cargada en el campo y va en config.js.</p><textarea class="in" rows="2" readonly>${esc(pub)}</textarea>
      <div class="actions"><button class="btn" onclick="dlgClose()">Listo</button></div>`)}catch(x){toast('No se pudieron generar: '+x.message)}}
+/* ===== v5.5 · correcciones del titular al adicional ===== */
+function vincDeSh(mv){return mv&&mv.compartido&&mv.compartido.vinculo}
+function origDeSh(mv){const p=String(mv.id).split('_');return p.slice(2).join('_')}
+function marcarCorr(mv){if(mv&&mv.compartido){mv.corrTit=today()}}
+function marcarDelSh(mv){if(!mv||!mv.compartido)return;const c=CL();c.delSh=c.delSh||{};const k=mv.compartido.vinculo;(c.delSh[k]=c.delSh[k]||{})[origDeSh(mv)]={t:today(),d:mv.desc||'',i:+mv.importe||0}}
+function corrPend(k){const c=CL();const E=(c.env&&c.env[k])||{};const out=[];
+  S.movs.filter(m=>m.compartido&&m.compartido.vinculo===k&&m.corrTit).forEach(m=>{const id='cx_'+origDeSh(m);const sg='c'+sigMov(m);if(E[id]!==sg)out.push({tipo:'corr',id,orig:origDeSh(m),mv:m,sg})});
+  Object.entries((c.delSh&&c.delSh[k])||{}).forEach(([o,x])=>{const id='cx_'+o;if(E[id]!=='del')out.push({tipo:'del',id,orig:o,x,sg:'del'})});return out}
+function corrPendTodas(){const c=CL();return Object.entries(c.vinculos||{}).filter(([k,L])=>L.rol==='titular'&&L.estado==='activo').map(([k,L])=>({k,L,p:corrPend(k)})).filter(o=>o.p.length)}
+async function enviarCorrecciones(k){const c=CL();const L=c.vinculos[k];if(!L)return;const P=corrPend(k);
+  try{const sb=await sbc();c.env=c.env||{};const E=c.env[k]=c.env[k]||{};
+    const rows=P.map(p=>{if(p.tipo==='del')return{vinculo:k,id:p.id,fecha:today(),hora:null,importe:p.x.i||0,moneda:M1(),cuotas:1,categoria:null,cat_nombre:null,cat_e:null,descripcion:p.x.d||'',borrado:false,origen:'del:'+p.orig,ancla:null,pend:null,imp_cuota:null};
+      const m=p.mv,ct=cat(m.cat);return{vinculo:k,id:p.id,fecha:m.fecha,hora:m.hora||null,importe:+m.importe,moneda:m.moneda||M1(),cuotas:Math.min(60,Math.max(1,+m.cuotas||1)),categoria:m.cat||null,cat_nombre:ct.nombre,cat_e:ct.e,descripcion:m.desc||'',borrado:false,origen:'corr:'+p.orig,ancla:null,pend:null,imp_cuota:null}});
+    for(let i=0;i<rows.length;i+=200){const ch=rows.slice(i,i+200);const{error}=await sb.from('gastos_compartidos').upsert(ch);if(error)throw error}
+    P.forEach(p=>E[p.id]=p.sg);save();let n=0;try{n=await syncHaciaAdic(sb)}catch(e){}
+    toast(EN()?`📤 ${L.nombre}: ${P.length} corrections sent${n?` + ${n} expenses`:''}`:`📤 ${L.nombre}: ${P.length} correcciones enviadas${n?` + ${n} consumos`:''}`);render()}catch(x){errDlg(EN()?'Could not send the corrections':'No se pudieron enviar las correcciones',x)}}
+function bloqueCorr(mid){const P=corrPendTodas().filter(o=>!mid||o.L.metodo===mid);if(!P.length)return'';
+  return P.map(o=>`<div class="sug w mt"><span class="e">📤</span><div><b>${EN()?`Update ${esc(o.L.nombre)}'s data`:`Actualizar los datos de ${esc(o.L.nombre)}`}</b><p>${EN()?`You corrected ${o.p.length} of their expenses (amount, installments or duplicates). Send it so their phone shows the same as the statement.`:`Corregiste ${o.p.length} gasto${o.p.length>1?'s':''} suyo${o.p.length>1?'s':''} (importe, cuotas o duplicados). Envialo para que su teléfono muestre lo mismo que el resumen.`}</p><p class="small">${o.p.slice(0,4).map(p=>p.tipo==='del'?'🗑 '+esc(p.x.d):'✏️ '+esc(p.mv.desc||'')+' '+fmt(+p.mv.importe)).join(' · ')}${o.p.length>4?' …':''}</p><button class="btn sm mt" onclick="enviarCorrecciones('${o.k}')">${EN()?'Send to':'Enviar a'} ${esc(o.L.nombre)}</button></div></div>`).join('')}
+async function corregirCompartido(id){const mv=S.movs.find(x=>x.id===id);if(!mv)return;const en=EN();
+  const r=await new Promise(res=>{window._dr=v=>{dlgClose();res(v)};dlg(`<h3>✏️ ${en?'Correct':'Corregir'} · ${esc(mv.desc||'')}</h3><p class="small">${en?`Your correction replaces ${esc(mv.compartido.autor)}'s data when you send it.`:`Tu corrección reemplaza el dato de ${esc(mv.compartido.autor)} cuando la envíes.`}</p>
+   <label class="f"><span>${en?'Total amount':'Importe total'}</span><input class="in" id="ccI" inputmode="decimal" value="${String(mv.importe).replace('.',DS())}"></label>
+   <div class="two"><label class="f"><span>${en?'Installments':'Cuotas'}</span><input class="in" id="ccC" inputmode="numeric" value="${mv.cuotas||1}"></label><label class="f"><span>${en?'Date':'Fecha'}</span><input class="in" id="ccF" type="date" value="${mv.fecha}"></label></div>
+   <label class="f"><span>${en?'Description':'Descripción'}</span><input class="in" id="ccD" value="${esc(mv.desc||'')}"></label>
+   <div class="actions"><button class="btn danger" style="flex:0 0 auto" onclick="_dr('del')">🗑</button><button class="btn ghost" onclick="_dr(null)">${en?'Cancel':'Cancelar'}</button><button class="btn" onclick="_dr({i:$('#ccI').value,c:$('#ccC').value,f:$('#ccF').value,d:$('#ccD').value})">${en?'Save':'Guardar'}</button></div>`)});
+  if(!r)return;if(r==='del'){marcarDelSh(mv);S.movs=S.movs.filter(x=>x!==mv);save();closeSheet();render();toast(en?'Deleted here. Send it to update their phone.':'Borrado acá. Envialo para actualizar su teléfono.');return}
+  const i=numIn(r.i),c=Math.max(1,Math.min(60,parseInt(r.c)||1));if(!(i>0))return toast(en?'Invalid amount':'Importe inválido');
+  mv.importe=i;mv.cuotas=c;if(r.f)mv.fecha=r.f;mv.desc=r.d;marcarCorr(mv);save();closeSheet();render();toast(en?'Corrected. Send it to update their phone.':'Corregido. Envialo para actualizar su teléfono.')}
+function aplicarCorrAdic(g){const o=String(g.origen||'');const tipo=o.startsWith('corr:')?'corr':o.startsWith('del:')?'del':null;if(!tipo)return null;if(g.borrado)return 0;
+  const orig=o.slice(tipo.length+1);const ix=S.movs.findIndex(x=>x.id===orig);if(ix<0)return 0;const prev=Object.assign({},S.movs[ix]);
+  if(tipo==='del'){S.movs.splice(ix,1);try{cloudTrack(prev,null)}catch(e){}return 1}
+  const mv=S.movs[ix];mv.fecha=String(g.fecha).slice(0,10);mv.importe=+g.importe;mv.moneda=g.moneda||mv.moneda;mv.cuotas=+g.cuotas||1;if(g.descripcion)mv.desc=g.descripcion;
+  if(g.categoria&&S.cats.some(x=>x.id===g.categoria&&x.tipo==='gasto'))mv.cat=g.categoria;mv.corrTit={t:today()};try{cloudTrack(prev,mv)}catch(e){}return 1}
 function verCompartido(mv){const c=mv.compartido;const m=met(mv.metodo);
   $('#sheet').innerHTML=`<div class="grab"></div><h3>Gasto de ${esc(c.autor)}<button class="x" onclick="closeSheet()">✕</button></h3>
-  <div class="sug"><span class="e">🔗</span><div><b>Lo cargó ${esc(c.autor)} desde su teléfono</b><p>Con la tarjeta adicional. Solo ${esc(c.autor)} puede modificarlo o borrarlo; los cambios te llegan solos.</p></div></div>
+  <div class="sug"><span class="e">🔗</span><div><b>Lo cargó ${esc(c.autor)} desde su teléfono</b><p>Con la tarjeta adicional. Sus cambios te llegan solos. Si el resumen dice otra cosa, corregilo acá y envialo: reemplaza el dato en su teléfono.</p></div></div>${mv.corrTit?`<div class="small" style="color:var(--s4)">✏️ ${EN()?'Corrected by you, pending to send':'Corregido por vos, pendiente de enviar'}</div>`:''}
   <div style="text-align:center;font-size:32px;font-weight:800;margin:14px 0" class="neg">${fmt2(mv.importe,mv.moneda)}</div>
   <table class="t"><tr><td>Concepto</td><td>${esc((c.cat_e||cat(mv.cat).e)+' '+(c.cat_nombre||cat(mv.cat).nombre))}</td></tr><tr><td>Descripción</td><td>${esc(mv.desc||'—')}</td></tr><tr><td>Tarjeta</td><td>${esc(m?m.nombre:'?')} · plástico ${esc(mv.plastico)}</td></tr><tr><td>Fecha</td><td>${fdia(mv.fecha)} ${esc(mv.hora||'')}</td></tr><tr><td>Pago</td><td>${mv.cuotas>1?mv.cuotas+' cuotas de '+fmt2(mv.importe/mv.cuotas,mv.moneda):'Un pago'}</td></tr></table>
-  <div class="actions"><button class="btn" onclick="closeSheet()">Cerrar</button></div>`;openSheet()}
+  <div class="actions"><button class="btn sec" onclick="corregirCompartido('${mv.id}')">✏️ ${EN()?'Correct':'Corregir'}</button><button class="btn" onclick="closeSheet()">Cerrar</button></div>`;openSheet()}
 
 /* ============ Traductor de interfaz (español → inglés) ============ */
 window.TR_DICT=window.TR_DICT||{};window.TR_PAT=window.TR_PAT||[];

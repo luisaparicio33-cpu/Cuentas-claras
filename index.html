@@ -205,6 +205,8 @@ nav.bot .fab{position:relative}nav.bot .fab .fbg{position:absolute;top:-2px;righ
 .cmp{font-size:11px;font-weight:700;color:var(--muted);margin-left:2px}.cmp.neg{color:var(--bad)}.cmp.pos{color:var(--good)}
 details.card>summary{font-weight:700;font-size:13px;color:var(--ink2)}
 .priv .amt,.priv .kpi .v,.priv .it .am,.priv .cc .v,.priv td.n,.priv .hero .hv{filter:blur(7px)}
+/* ===== v5.3 · rubros ===== */
+.rub{cursor:pointer;border-radius:10px;margin:0 -6px;padding-left:6px;padding-right:6px}.rub:active{background:var(--priSoft)}.rub .ch,.t .ch{color:var(--muted);font-weight:700}
 /* ===== v5.2 · fechas ===== */
 .fechas .t td{padding:6px 4px;font-size:13px}.fechas .chip{font-size:11px}
 /* ===== v5.1 · ayuda ===== */
@@ -804,15 +806,38 @@ function vPv(){const P=porVencer(12);const mx=Math.max(1,...P.meses.map(m=>m.tot
   return h}
 
 /* ============ Detalle: Gastos ============ */
+/* ===== v5.3 · detalle de rubro ===== */
+let RUBCTX=null;
+function itemsRubro(ids,yms,soloReal){const ymH=today().slice(0,7);const out=[];
+  yms.forEach(ym=>{movsMes(ym).forEach(x=>{if(x.tipo!=='gasto'||!ids.includes(x.cat))return;if(soloReal&&x.est)return;
+     out.push({id:x.id,real:!x.est&&S.movs.some(m=>m.id===x.id),d:x.desc||cat(x.cat).nombre,f:x.fecha,c:x.cat,met:met(x.metodo)?.nombre||'',q:x.quien||'',v:ars(x),est:!!x.est,cu:x.cuotas>1?`${x.cuotas} ${EN()?'inst.':'cuotas'}`:'',pl:x.plastico||''})});
+    if(!soloReal&&ym>=ymH){S.fijos.forEach(f=>{if(f.activo===false||f.puntual)return;if(!ids.includes(f.cat||'otros'))return;const st=inicioFijo(f);if(st&&ym<st)return;if(!fijoVence(f,ym))return;const e=estadoFijo(f,ym);if(e.full)return;
+       out.push({fijo:f.id,d:f.nombre,f:ym+'-'+String(Math.min(28,f.dia||1)).padStart(2,'0'),c:f.cat||'otros',met:met(f.metodo)?.nombre||'',q:'',v:e.resta,est:true,cu:'',tag:EN()?'fixed expense':'gasto fijo'})});
+      if(ids.includes('prest'))S.prestamos.forEach(p=>{const c=cuotaPrestamo(p,ym);if(!c)return;const e=estadoPrest(p,c.k);if(e.full)return;out.push({d:p.nombre,f:ym+'-'+String(Math.min(28,p.dia||1)).padStart(2,'0'),c:'prest',met:'',q:'',v:e.resta,est:true,cu:`${c.k}/${p.cuotas||'?'}`,tag:EN()?'loan':'préstamo'})})}});
+  return out.filter(o=>o.v>0.5).sort((a,b)=>b.v-a.v)}
+function openRubro(id,ymsJ,soloReal,ttl){const yms=Array.isArray(ymsJ)?ymsJ:JSON.parse(ymsJ);let ids=[id];let C=cat(id);let nombre=C.nombre,e=C.e;
+  if(id==='_otros'&&RUBCTX&&RUBCTX.otros){ids=RUBCTX.otros;nombre=EN()?'Other categories':'Otros rubros';e='📦'}
+  RUBCTX=Object.assign(RUBCTX||{},{id,yms,soloReal:!!soloReal,ttl,ord:RUBCTX&&RUBCTX.id===id?RUBCTX.ord:'imp'});
+  const its=itemsRubro(ids,yms,soloReal);const tot=its.reduce((a,o)=>a+o.v,0),te=its.filter(o=>o.est).reduce((a,o)=>a+o.v,0);
+  const ord=RUBCTX.ord;let list=its.slice();if(ord==='fecha')list.sort((a,b)=>a.f<b.f?1:-1);
+  let grp='';if(ord==='desc'){const g={};its.forEach(o=>{const k=(o.d||'').trim().toLowerCase().replace(/\s+/g,' ');const x=g[k]=g[k]||{d:o.d,v:0,n:0};x.v+=o.v;x.n++});
+    grp=Object.values(g).sort((a,b)=>b.v-a.v).map(x=>`<div class="it" style="cursor:default"><div class="ico">${e}</div><div class="tx"><div class="t1">${esc(x.d)}</div><div class="t2">${x.n} ${x.n===1?(EN()?'expense':'gasto'):(EN()?'expenses':'gastos')} · ${Math.round(x.v/tot*100)}%</div></div><div class="am">${fmt(x.v)}</div></div>`).join('')}
+  const row=o=>`<div class="it" ${o.real?`onclick="closeSheet();setTimeout(()=>openMov('${o.id}'),300)"`:'style="cursor:default"'}><div class="ico">${ids.length>1?cat(o.c).e:(o.est?'⏳':e)}</div><div class="tx"><div class="t1">${esc(o.d)}${o.pl&&o.pl!==o.q?` <span class="small">(${esc(o.pl)})</span>`:''}</div><div class="t2">${fdia(o.f)}${o.met?' · '+esc(o.met):''}${o.q?' · '+esc(o.q):''}${o.cu?' · '+o.cu:''}${o.est?` · <span class="chip w">${o.tag||(EN()?'estimated':'estimado')}</span>`:''}</div></div><div class="am">${fmt(o.v)}<small>${Math.round(o.v/tot*100)}%</small></div></div>`;
+  $('#sheet').innerHTML=`<div class="grab"></div><h3>${e} ${esc(nombre)}<button class="x" onclick="closeSheet()">✕</button></h3>
+   <div class="small" style="margin-top:-6px">${esc(ttl||perTxt(PER))}</div>
+   <div class="kpis mt">${kp(EN()?'Total':'Total',fmt(tot),te>0.5?(EN()?'incl. ':'incluye ')+fmt(te)+(EN()?' estimated':' estimado'):'')}${kp(EN()?'Expenses':'Gastos',String(its.length),its.length?(EN()?'avg ':'prom. ')+fmt(tot/its.length):'')}</div>
+   <div class="seg2 mt">${[['imp',EN()?'By amount':'Por importe'],['fecha',EN()?'By date':'Por fecha'],['desc',EN()?'Grouped':'Agrupado']].map(([k,l])=>`<button class="${ord===k?'on':''}" onclick="RUBCTX.ord='${k}';openRubro('${id}',RUBCTX.yms,RUBCTX.soloReal,RUBCTX.ttl)">${l}</button>`).join('')}</div>
+   <div class="list mt">${its.length?(ord==='desc'?grp:list.map(row).join('')):`<div class="empty">${EN()?'No expenses':'Sin gastos'}</div>`}</div>
+   <div class="small mt">${EN()?'Tap an expense to see or edit it. Installment purchases count in full in the month you bought them.':'Tocá un gasto para verlo o editarlo. Las compras en cuotas cuentan por su total en el mes de compra.'}</div>`;openSheet()}
 function vGas(){const yms=perYms(PER);const gc=gastosCat(yms);const tot=gc.reduce((a,d)=>a+d.v,0),est=gc.reduce((a,d)=>a+d.e,0);
-  const prev=PER==='tot'?null:gastosCat(yms.map(y=>ymAdd(y,-yms.length)));const mx=gc[0]?gc[0].v:1;const tc7=topCats(gc,15);
+  const prev=PER==='tot'?null:gastosCat(yms.map(y=>ymAdd(y,-yms.length)));const mx=gc[0]?gc[0].v:1;const tc7=topCats(gc,15);RUBCTX={otros:gc.slice(14).map(d=>d.id)};const yJ=esc(JSON.stringify(yms));
   let h=`<div class="hero hcmp">${perSeg()}<div class="hl" style="margin-top:6px">${perTxt(PER)}</div><div class="hv amt">${fmt(tot)}</div><div class="hs">${est>0.5?'incluye <span class="amt">'+fmt(est)+'</span> estimados sin confirmar':'todo confirmado'}</div></div><div class="ovl">`;
   if(!gc.length)return h+`<div class="card empty"><div class="e">🌱</div>No hay gastos en este período.</div></div>`;
   h+=`<div class="card" style="padding:10px 14px"><div class="dbig">${donut2(tc7,260,`<text x="130" y="120" text-anchor="middle" font-size="14" fill="var(--muted)">Total</text><text x="130" y="148" text-anchor="middle" font-size="26" font-weight="800" fill="var(--ink)">${fmtL(tot)}</text>${est>0.5?`<text x="130" y="170" text-anchor="middle" font-size="11.5" fill="var(--muted)">${EN()?'incl.':'incluye'} ${fmtL(est)} est.</text>`:''}`,1)}</div>
-   <div class="lgb">${tc7.map(d=>`<div><i style="background:${d.c}"></i><span class="n">${esc(d.l)}</span><b class="amt">${fmtL(d.v)}</b><span class="p">${Math.round(d.v/tot*100)}%</span></div>`).join('')}</div></div>
-  <div class="card"><h2>🧩 Todos los rubros</h2>${gc.map(d=>{const o=prev&&prev.find(x=>x.id===d.id);const p=o&&o.v>0.5?Math.round((d.v/o.v-1)*100):null;
+   <div class="lgb">${tc7.map(d=>`<div onclick="openRubro('${d.id}','${yJ}',0)" style="cursor:pointer"><i style="background:${d.c}"></i><span class="n">${esc(d.l)}</span><b class="amt">${fmtL(d.v)}</b><span class="p">${Math.round(d.v/tot*100)}%</span></div>`).join('')}</div></div>
+  <div class="card"><h2>🧩 Todos los rubros</h2><div class="small" style="margin:-4px 0 6px">${EN()?'Tap a category to see its expenses.':'Tocá un rubro para ver sus gastos.'}</div>${gc.map(d=>{const o=prev&&prev.find(x=>x.id===d.id);const p=o&&o.v>0.5?Math.round((d.v/o.v-1)*100):null;
     const chip=!prev?'':p===null?'<span class="cmp">nuevo</span>':p>2?`<span class="cmp neg">+${p}%</span>`:p<-2?`<span class="cmp pos">${p}%</span>`:'<span class="cmp">=</span>';const c=(tc7.find(x=>x.id===d.id)||tc7[tc7.length-1]).c;
-    return`<div class="rub"><div class="row" style="justify-content:space-between;gap:8px"><span class="nm">${cat(d.id).e} ${esc(cat(d.id).nombre)}</span><span style="white-space:nowrap"><b class="amt">${fmt(d.v)}</b> ${chip}</span></div><div class="rbar"><i style="width:${d.r/mx*100}%;background:${c}"></i><i style="width:${d.e/mx*100}%;background:${c};opacity:.38"></i></div></div>`}).join('')}
+    return`<div class="rub" onclick="openRubro('${d.id}','${yJ}',0)"><div class="row" style="justify-content:space-between;gap:8px"><span class="nm">${cat(d.id).e} ${esc(cat(d.id).nombre)}</span><span style="white-space:nowrap"><b class="amt">${fmt(d.v)}</b> ${chip} <span class="ch">›</span></span></div><div class="rbar"><i style="width:${d.r/mx*100}%;background:${c}"></i><i style="width:${d.e/mx*100}%;background:${c};opacity:.38"></i></div></div>`}).join('')}
    <div class="small mt">${est>0.5?'<span>Tramo claro = estimado sin confirmar (gastos fijos y cuotas que todavía no registraste).</span> ':''}${prev?'<span>Comparado con el período anterior.</span>':''}</div></div>`;
   {const ms=Array.from({length:6},(_,i)=>ymAdd(MES_ACT,i-5));const ids=gc.slice(0,5).map(d=>d.id);const per=ms.map(y=>gastosCat([y],1));
    h+=`<div class="card"><h2>📈 Últimos 6 meses</h2>${stackBars(ms.map(lblMes),[...ids.map((id,i)=>({n:cat(id).nombre,vals:per.map(a=>(a.find(x=>x.id===id)||{r:0}).r),c:COLORS[i]})),{n:'Resto',vals:per.map(a=>a.filter(x=>!ids.includes(x.id)).reduce((s,x)=>s+x.r,0)),c:'var(--s8)'}],{h:160,label:'Gastos por mes'})}</div>`}
@@ -1550,7 +1575,7 @@ function vAEje(){const E=ejecutado(6);const meta=metaAh();const lab=E.ms.map(mla
   h+=`<div class="card"><h2>📊 ${EN()?'Income vs expenses':'Ingresos vs gastos'}</h2>${bars(lab,[{n:'Ingresos',vals:E.T.map(t=>t.i),c:'var(--s3)'},{n:'Gastos',vals:E.T.map(t=>t.g),c:'var(--s2)'}],{label:'Ingresos y gastos'})}</div>`;
   h+=`<div class="card"><h2>🎯 ${EN()?'% saved each month':'% de ahorro por mes'}</h2>${lineChart(lab,pc.map(v=>Math.round(v)),{label:'% ahorro'}).replace(/>(-?\d[\d.,]*)<\/text>/g,(m,a)=>m)}<div class="small">${EN()?`Your goal: ${meta}% of income.`:`Tu meta: ${meta}% del ingreso.`} ${pc.filter(v=>v>=meta).length} ${EN()?`of ${E.ms.length} months reached it.`:`de ${E.ms.length} meses la cumplieron.`}</div></div>`;
   const rows=Object.entries(E.cats).map(([c,v])=>{const con=v.filter(x=>x>0).length||1;const av=v.reduce((a,b)=>a+b,0)/Math.max(1,E.nDatos);const u=v[v.length-1];return{c,av,u,tot:v.reduce((a,b)=>a+b,0),var:av>0?Math.round((u/av-1)*100):null}}).sort((a,b)=>b.tot-a.tot).slice(0,10);
-  h+=`<div class="card"><h2>🧩 ${EN()?'Categories: average vs last month':'Rubros: promedio vs último mes'}</h2>${rows.length?`<table class="t"><tr><th>${EN()?'Category':'Rubro'}</th><th style="text-align:right">${EN()?'Avg/month':'Prom./mes'}</th><th style="text-align:right">${lblMes(E.ms[E.ms.length-1])}</th><th></th></tr>${rows.map(r=>`<tr><td>${cat(r.c).e} ${esc(cat(r.c).nombre)}</td><td class="n">${fmtK(r.av)}</td><td class="n">${fmtK(r.u)}</td><td class="n">${r.var!==null&&Math.abs(r.var)>=5?`<span class="chip ${r.var>15?'b':r.var<-10?'g':''}">${r.var>0?'+':''}${r.var}%</span>`:''}</td></tr>`).join('')}</table>`:'<div class="empty">Sin datos</div>'}</div>`;
+  h+=`<div class="card"><h2>🧩 ${EN()?'Categories: average vs last month':'Rubros: promedio vs último mes'}</h2>${rows.length?`<table class="t"><tr><th>${EN()?'Category':'Rubro'}</th><th style="text-align:right">${EN()?'Avg/month':'Prom./mes'}</th><th style="text-align:right">${lblMes(E.ms[E.ms.length-1])}</th><th></th></tr>${rows.map(r=>`<tr onclick="openRubro('${r.c}','${esc(JSON.stringify(E.ms))}',1,'${EN()?'Closed months':'Meses cerrados'}: ${lblMes(E.ms[0])} – ${lblMes(E.ms[E.ms.length-1])}')" style="cursor:pointer"><td>${cat(r.c).e} ${esc(cat(r.c).nombre)} <span class="ch">›</span></td><td class="n">${fmtK(r.av)}</td><td class="n">${fmtK(r.u)}</td><td class="n">${r.var!==null&&Math.abs(r.var)>=5?`<span class="chip ${r.var>15?'b':r.var<-10?'g':''}">${r.var>0?'+':''}${r.var}%</span>`:''}</td></tr>`).join('')}</table>`:'<div class="empty">Sin datos</div>'}</div>`;
   const pv={};const pq={};E.ms.forEach(ym=>movsMes(ym).filter(x=>x.tipo==='gasto'&&!x.est).forEach(x=>{pv[x.metodo]=(pv[x.metodo]||0)+ars(x);pq[x.quien||'—']=(pq[x.quien||'—']||0)+ars(x)}));
   const pvd=Object.entries(pv).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v],i)=>({l:met(k)?.nombre||'?',v,c:COLORS[i]}));
   if(pvd.length)h+=`<div class="card"><h2>💳 ${EN()?'By payment method':'Por vía de pago'}</h2><div class="donutwrap"><div>${donut(pvd)}</div>${legend(pvd)}</div></div>`;
@@ -1656,7 +1681,7 @@ function vAjustes(){
   <div class="card"><h2 data-h="compartidas">☁️ Tarjetas compartidas${hi('compartidas')}</h2><p class="small" style="margin-top:0">Para titulares con adicionales: los gastos del adicional te llegan al instante, con aviso en el teléfono.</p>
    <button class="btn full" onclick="openCuenta()">${cloudOK()?(CL().nombre?'☁️ Mi cuenta compartida':'Crear cuenta / ingresar'):'Configurar'}</button></div>
   <div class="card"><h2>❓ Ayuda</h2><p class="small" style="margin-top:0">Tutorial, guía de cada pantalla y glosario de palabras financieras.</p><button class="btn full" onclick="openAyuda()">Abrir ayuda</button></div>
-  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.2 · ${S.movs.length} movimientos</div>`;
+  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.3 · ${S.movs.length} movimientos</div>`;
   return h;
 }
 let MF=null;

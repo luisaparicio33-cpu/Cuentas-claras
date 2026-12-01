@@ -194,12 +194,12 @@ nav.bot .fab{position:relative}nav.bot .fab .fbg{position:absolute;top:-2px;righ
 .home.ini .spot .sl{font-size:clamp(14.5px,2.15vh,17px);color:var(--ink);font-weight:700}
 .home .spot.warn{border-color:var(--warn)!important}
 .home.ini .spot.libre .sl,.home.ini .spot.adi .sl{font-size:clamp(14px,1.9vh,16px)!important;overflow:hidden;text-overflow:ellipsis}
-.home>.hhome,.home .ovl>*:not(.g22){flex:none}.home .spot .sl .stl>span{font-size:inherit!important;color:inherit;overflow:hidden;text-overflow:ellipsis}.home .ctl.tight{line-height:1.4!important}.home .fhid{display:none!important}
+.home>.hhome,.home .ovl>*:not(.g22){flex:none}.home .spot .sl .stl>span:not(.hi){font-size:inherit!important;color:inherit;overflow:hidden;text-overflow:ellipsis}.home .ctl.tight{line-height:1.4!important}.home .fhid{display:none!important}
 .home{height:var(--avail);min-height:0!important}.home .ovl{min-height:0}
 .home .g22{flex:1 1 0;min-height:0;grid-auto-rows:minmax(0,1fr)}.home .spot{overflow:hidden;min-height:0}
 .home .g22 .spot{justify-content:flex-start;gap:6px}.home .g22 .spot>div:last-child{margin:0!important}
 .home .g22 .gdn{flex:1;min-height:0}.home .g22 .gdn svg{height:auto!important;max-height:100%;flex:1 1 0;min-height:0;width:auto;max-width:100%}
-.hi{width:36px;height:36px;border-radius:11px}.home .spot .hi svg,.hi svg{width:21px!important;height:21px!important}
+.hi{width:36px;height:36px;border-radius:11px}.home .spot .hi svg,.hi svg{width:21px!important;height:21px!important;stroke:#fff!important}.hi,.home .spot .sl .hi{color:#fff!important}
 .home.ini .spot .sl{font-size:clamp(16px,min(2.6vh,5.1vw),22px)!important;letter-spacing:-.2px}
 .home.ini .g22 .spot .sv{font-size:clamp(18px,2.8vh,24px)}
 @media (max-height:700px){.hi{width:30px;height:30px;border-radius:9px}.home .spot .hi svg{width:18px!important;height:18px!important}.home .spot .sl{font-size:16px!important}}
@@ -1479,13 +1479,14 @@ function drawImport(){
   else{const L=IMP.lineas;const mt=IMP.meta;if(mt&&mt.saldoIni!=null&&mt.saldoFin!=null){const sum=L.filter(l=>l.inc).reduce((a,l)=>a+l.importe,0);const cal=Math.round((mt.saldoIni+sum)*100)/100;const okS=Math.abs(cal-mt.saldoFin)<0.05;
     h+=`<div class="sug ${okS?'g':'b'} mt"><span class="e">${okS?'✅':'⚠️'}</span><div><b>${EN()?'Balance check':'Control de saldos'}</b><p>${EN()?'Opening':'Saldo inicial'} ${fmt(mt.saldoIni)} + ${EN()?'movements':'movimientos'} ${fmt(sum)} = ${fmt(cal)} · ${EN()?'bank closing balance':'saldo final del banco'} ${fmt(mt.saldoFin)}${okS?'':` · ${EN()?'difference':'diferencia'} ${fmt(mt.saldoFin-cal)}`}</p><p class="small">${EN()?'Amounts are taken from the balance changes; negative = debit, positive = credit.':'Los importes salen de la variación del saldo: negativo = débito, positivo = crédito.'}</p></div></div>`}
    h+=`<div class="small mt">${L.length} líneas detectadas. Destildá las que no correspondan (saldos, totales) y corregí importes si hace falta.</div>${(m.adicionales||[]).length&&m.tipo==='credito'?`<div class="small" data-notr>${EN()?'Check which card each line belongs to: changing one also changes the following lines of the same block.':'Revisá de qué plástico es cada línea: al cambiar una, cambian también las siguientes del mismo bloque.'}</div>`:''}
-   <div style="max-height:46vh;overflow:auto;margin-top:8px"><table class="t"><tr><th></th><th>Fecha</th><th>Detalle</th><th style="text-align:right">Importe</th></tr>${L.map((l,i)=>`<tr style="${l.inc?'':'opacity:.4'}"><td><input type="checkbox" ${l.inc?'checked':''} onchange="IMP.lineas[${i}].inc=this.checked;drawImport()"></td><td>${fdia(l.fecha)}</td><td>${esc(l.desc)}${l.n?` <span class="chip">${l.c}/${l.n}</span>`:''}${(m.adicionales||[]).length&&m.tipo==='credito'?`<br><select class="plsel" onchange="setPlImp(${i},this.value)"><option value="" ${!l.pl?'selected':''}>💳 ${EN()?'Holder':'Titular'}</option>${m.adicionales.map(a=>`<option ${l.pl===a?'selected':''}>${esc(a)}</option>`).join('')}</select>`:''}${l.mon===M2()?' <span class="chip w">US$</span>':''}${l.saldo!=null?`<div class="small">${EN()?'balance':'saldo'} ${fmt(l.saldo)}</div>`:''}</td><td class="n"><input class="in" style="width:110px;padding:5px;text-align:right" value="${String(l.importe).replace('.',DS())}" onchange="IMP.lineas[${i}].importe=numIn(this.value)||0"></td></tr>`).join('')}</table></div>
+   <div id="impList" style="max-height:46vh;overflow:auto;margin-top:8px"><table class="t"><tr><th></th><th>Fecha</th><th>Detalle</th><th style="text-align:right">Importe</th></tr>${L.map((l,i)=>`<tr style="${l.inc?'':'opacity:.4'}"><td><input type="checkbox" ${l.inc?'checked':''} onchange="IMP.lineas[${i}].inc=this.checked;drawImpKeep()"></td><td>${fdia(l.fecha)}</td><td>${esc(l.desc)}${l.n?` <span class="chip">${l.c}/${l.n}</span>`:''}${(m.adicionales||[]).length&&m.tipo==='credito'?`<br><select class="plsel" onchange="setPlImp(${i},this.value)"><option value="" ${!l.pl?'selected':''}>💳 ${EN()?'Holder':'Titular'}</option>${m.adicionales.map(a=>`<option ${l.pl===a?'selected':''}>${esc(a)}</option>`).join('')}</select>`:''}${l.mon===M2()?' <span class="chip w">US$</span>':''}${l.saldo!=null?`<div class="small">${EN()?'balance':'saldo'} ${fmt(l.saldo)}</div>`:''}</td><td class="n"><input class="in" style="width:110px;padding:5px;text-align:right" value="${String(l.importe).replace('.',DS())}" onchange="IMP.lineas[${i}].importe=numIn(this.value)||0"></td></tr>`).join('')}</table></div>
    <div class="actions"><button class="btn ghost" onclick="IMP.lineas=null;drawImport()">Volver</button><button class="btn" onclick="guardarImport()">Conciliar</button></div>`}
   $('#sheet').innerHTML=h;
 }
 async function leerArchivo(f){if(!f)return;try{
   if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){toast('Leyendo PDF…');IMP.texto=await pdfTexto(f)}else IMP.texto=await f.text();
   procesar()}catch(e){toast('No pude leer el PDF aquí. Abrilo, copiá el texto (Seleccionar todo) y pegalo.');console.log(e)}}
+function drawImpKeep(){const q=()=>[document.getElementById('impList'),document.getElementById('sheet'),document.querySelector('#sheet .sh-body')].filter(Boolean);const pos=q().map(e=>[e.id||e.className,e.scrollTop]);drawImport();const els=q();els.forEach(e=>{const k=pos.find(p=>p[0]===(e.id||e.className));if(k)e.scrollTop=k[1]})}
 function procesar(){const anio=IMP.cierre?+IMP.cierre.slice(0,4):null;const mm=met(IMP.metodo);const hs=mm&&mm.tipo==='credito'?(mm.adicionales||[]):[];let L=null;IMP.meta=null;
   if(mm&&mm.tipo!=='credito'){const B=parseBanco(IMP.texto,anio);if(B.length&&B.filter(b=>b.saldo!=null).length>=B.length*0.6){L=B;IMP.meta=B.meta}}
   if(!L)L=parseTexto(IMP.texto,anio,hs);
@@ -1493,7 +1494,7 @@ function procesar(){const anio=IMP.cierre?+IMP.cierre.slice(0,4):null;const mm=m
   L.forEach(l=>{if(/saldo anterior|saldo actual|total|pago m[ií]nimo|l[ií]mite|su pago|pago en (pesos|usd|d[oó]lares)/i.test(l.desc))l.inc=false});
   if(met(IMP.metodo)?.tipo==='credito'&&!IMP.cierre){IMP.cierre=L.reduce((a,l)=>l.fecha>a?l.fecha:a,'')}
   IMP.lineas=L;drawImport()}
-function setPlImp(i,v){const L=IMP.lineas;const prev=L[i].pl||'';for(let k=i;k<L.length;k++){if(k>i&&(L[k].pl||'')!==prev)break;L[k].pl=v}drawImport()}
+function setPlImp(i,v){const L=IMP.lineas;const prev=L[i].pl||'';for(let k=i;k<L.length;k++){if(k>i&&(L[k].pl||'')!==prev)break;L[k].pl=v}drawImpKeep()}
 function guardarImport(){const r={id:uid(),metodo:IMP.metodo,cierre:IMP.cierre||'',creado:today(),lineas:IMP.lineas.filter(l=>l.inc).map(({inc,ver,...l})=>l)};const mt=IMP.meta;if(mt){['saldoIni','saldoFin','desde','hasta'].forEach(k=>{if(mt[k]!=null)r[k]=mt[k]});if(!r.hasta&&r.lineas.length)r.hasta=r.lineas.map(l=>l.fecha).sort().pop()}
   S.resumenes.push(r);save();closeSheet();CONC_TAB='res';VIEW='conc';render();openResumen(r.id)}
 
@@ -1796,7 +1797,7 @@ function vAjustes(){
   <div class="card"><h2 data-h="compartidas">☁️ Tarjetas compartidas${hi('compartidas')}</h2><p class="small" style="margin-top:0">Para titulares con adicionales: los gastos del adicional te llegan al instante, con aviso en el teléfono.</p>
    <button class="btn full" onclick="openCuenta()">${cloudOK()?(CL().nombre?'☁️ Mi cuenta compartida':'Crear cuenta / ingresar'):'Configurar'}</button></div>
   <div class="card"><h2>❓ Ayuda</h2><p class="small" style="margin-top:0">Tutorial, guía de cada pantalla y glosario de palabras financieras.</p><button class="btn full" onclick="openAyuda()">Abrir ayuda</button></div>
-  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.7 · ${S.movs.length} movimientos</div>`;
+  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.7.1 · ${S.movs.length} movimientos</div>`;
   return h;
 }
 let MF=null;

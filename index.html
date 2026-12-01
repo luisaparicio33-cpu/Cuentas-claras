@@ -601,13 +601,13 @@ function resumenesTarjeta(m,desde,cant,pl){
 }
 function proximosResumenes(m,cant){return resumenesTarjeta(m,today(),cant)}
 /* ============ Saldos ============ */
-function saldos(){
+function saldos(hasta){
   const b={},bu={};S.metodos.forEach(m=>{b[m.id]=+m.saldoInicial||0;bu[m.id]=m.tipo==='credito'?(+m.saldoInicialUSD||0):0});
   const cuentaDe=id=>{const m=met(id);return m&&m.tipo==='debito'&&m.cuenta?m.cuenta:id};
   const monDe=id=>met(id)?.moneda||M1();
   const cred=(id,v,mon,sg)=>{if((mon||M1())===M2())bu[id]+=sg*v;else b[id]+=sg*v};
   const acc=(id,mv,sg)=>{if(b[id]===undefined)return;b[id]+=sg*conv(+mv.importe||0,mv.moneda,monDe(id))};
-  S.movs.forEach(mv=>{
+  S.movs.forEach(mv=>{if(hasta&&mv.fecha>hasta)return;
     if(mv.tipo==='gasto'){const m=met(mv.metodo);if(!m)return;
       if(m.tipo==='credito'){let v=+mv.importe||0;if(mv.ancla){const n=+mv.cuotas||1,p=+mv.pend||n;v=mv.impCuota?mv.impCuota*p:v*p/n}cred(m.id,v,mv.moneda,1)}
       else acc(cuentaDe(m.id),mv,-1)}
@@ -1401,6 +1401,37 @@ function parseMonto(s){
   return{v:neg?-v:v,raw:last[0],idx:last.index};
 }
 function parseCuota(s){const m=s.match(/\b(?:C(?:uota)?\.?\s?|cuota\s)(\d{1,2})\s?(?:\/|de)\s?(\d{1,2})\b/i)||s.match(/\b(\d{2})\/(\d{2})\b(?=\s+[\d$-])/);if(m&&+m[1]<=+m[2]&&+m[2]>1&&+m[2]<=48)return{c:+m[1],n:+m[2],raw:m[0]};return null}
+function montosAll(s){const re=/(-?\s?\$?\s?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}-?)/g;const r=[];let m;while((m=re.exec(s))){let t=m[0];const neg=/-/.test(t);const v=+t.replace(/[\s$-]/g,'').replace(/\./g,'').replace(',','.');r.push({v:neg?-v:v,raw:t,neg})}return r}
+function parseBanco(txt,anioRef){
+  const lines=String(txt).split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);const out=[];const meta={};let last=null;
+  const FECHAS=/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/g;
+  const RUIDO=/^(resumen de|p[aá]gina|fecha descrip|movimientos$|total|saldos?$|origen|cr[eé]dito d[eé]bito)/i;
+  lines.forEach(l=>{
+    const nf=(l.match(FECHAS)||[]).length;
+    if(nf>=2){const ds=l.match(FECHAS).map(x=>parseFecha(x,anioRef)).filter(Boolean);if(!meta.desde&&ds.length>=2&&!/periodo comprendido/i.test(l)){meta.desde=ds[0].f;meta.hasta=ds[1].f;const A=montosAll(l.replace(FECHAS,' '));if(A.length)meta.saldoFinHdr=A[A.length-1].v}last=null;return}
+    const fe=nf===1||/^\d{1,2}[\/\-.]\d{1,2}\b/.test(l)?parseFecha(l,anioRef):null;
+    if(!fe){if(last&&!last.cont&&!RUIDO.test(l)&&/[a-záéíóúñ]{3}/i.test(l)&&!montosAll(l).length){last.desc=(last.desc+' · '+l).slice(0,90);last.cont=1}else if(last&&(RUIDO.test(l)||montosAll(l).length))last.cont=1;return}
+    const rest=l.replace(fe.raw,' ');const A=montosAll(rest);if(!A.length){last=null;return}
+    let desc=rest;A.forEach(a=>{desc=desc.replace(a.raw,' ')});desc=desc.replace(/\b(?!25413\b)\d{4,}\b/g,' ').replace(/\s+/g,' ').trim();
+    if(/saldo (anterior|inicial)/i.test(desc)){meta.saldoIniTxt=A[A.length-1].v;last=null;return}
+    if(/saldo (final|actual|al )/i.test(desc)){meta.saldoFinTxt=A[A.length-1].v;last=null;return}
+    const mv=A.length>=2?A[A.length-2]:A[0],sal=A.length>=2?A[A.length-1].v:null;
+    last={fecha:fe.f,desc:desc.slice(0,90),importe:mv.v,abs:Math.abs(mv.v),neg:mv.neg,saldo:sal,c:null,n:null,inc:true,mon:/U\$S|USD|D[OÓ]LAR/i.test(l)?M2():M1(),pl:null};out.push(last)});
+  if(!out.length)return out;
+  // orden (algunos bancos listan del más nuevo al más viejo): elegir el que encadena saldos
+  const enc=(arr)=>{let k=0;for(let i=1;i<arr.length;i++){const a=arr[i-1],b=arr[i];if(a.saldo!=null&&b.saldo!=null&&Math.abs(Math.abs(b.saldo-a.saldo)-b.abs)<=0.02)k++}return k};
+  const fwd=enc(out),rev=enc(out.slice().reverse());const ord=rev>fwd?out.slice().reverse():out;
+  const hayNeg=out.some(o=>o.neg);const CRED=/cr[eé]dito|dep[oó]sito|acredit|transferencia de|transf\.? recib|haberes|sueldo|reintegro|devoluci|rescate|plazo fijo.*venc|cobro/i;
+  let ver=0;
+  ord.forEach((o,i)=>{const p=ord[i-1];const pS=p?p.saldo:(meta.saldoIniTxt!=null?meta.saldoIniTxt:null);
+    if(o.saldo!=null&&pS!=null&&Math.abs(Math.abs(o.saldo-pS)-o.abs)<=0.02){o.importe=Math.round((o.saldo-pS)*100)/100;o.ver=1;ver++}
+    else if(i===0&&o.saldo!=null&&ord[1]&&ord[1].saldo!=null&&!hayNeg){o.importe=CRED.test(o.desc)?o.abs:-o.abs}
+    else o.importe=o.neg?-o.abs:(hayNeg?o.abs:(CRED.test(o.desc)?o.abs:-o.abs))});
+  const pr=ord[0],ul=ord[ord.length-1];
+  meta.saldoIni=meta.saldoIniTxt!=null?meta.saldoIniTxt:(pr.saldo!=null?Math.round((pr.saldo-pr.importe)*100)/100:null);
+  meta.saldoFin=ul.saldo!=null?ul.saldo:(meta.saldoFinTxt!=null?meta.saldoFinTxt:(meta.saldoFinHdr!=null?meta.saldoFinHdr:null));
+  meta.verif=ver;meta.n=out.length;
+  out.forEach(o=>{delete o.abs;delete o.neg;delete o.cont});out.meta=meta;return out}
 function parseTexto(txt,anioRef,holders){
   const out=[];holders=(holders||[]).map(h=>({h,k:norm(h)}));let cur=null,mark=0;
   const hold=l=>{const n=norm(l);const x=holders.find(o=>o.k.length>=3&&n.includes(o.k));return x?x.h:''};const lines=String(txt).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
@@ -1436,7 +1467,7 @@ async function pdfTexto(file){
     Object.keys(rows).map(Number).sort((a,b)=>b-a).forEach(y=>{txt+=rows[y].sort((a,b)=>a.x-b.x).map(o=>o.s).join(' ')+'\n'})}
   return txt;
 }
-function openImport(){IMP={metodo:S.metodos.find(m=>m.tipo==='credito')?.id||S.metodos[0].id,cierre:'',texto:'',lineas:null};drawImport();openSheet()}
+function openImport(mid){IMP={metodo:mid||S.metodos.find(m=>m.tipo==='credito')?.id||S.metodos[0].id,cierre:'',texto:'',lineas:null,meta:null};drawImport();openSheet()}
 function drawImport(){
   const m=met(IMP.metodo);
   let h=`<div class="grab"></div><h3>Importar resumen<button class="x" onclick="closeSheet()">✕</button></h3>
@@ -1445,21 +1476,25 @@ function drawImport(){
   if(!IMP.lineas){h+=`<label class="f"><span>Archivo (PDF, CSV, TXT)</span><input class="in" type="file" accept=".pdf,.csv,.txt,text/csv,application/pdf" onchange="leerArchivo(this.files[0])"></label>
    <label class="f"><span>…o pegá el texto del resumen</span><textarea class="in" rows="7" id="impTxt" placeholder="12/10/26 COTO SUC 45 C.02/06 12.500,00">${esc(IMP.texto)}</textarea></label>
    <div class="actions"><button class="btn" onclick="IMP.texto=$('#impTxt').value;procesar()">Analizar</button></div>`}
-  else{const L=IMP.lineas;h+=`<div class="small mt">${L.length} líneas detectadas. Destildá las que no correspondan (saldos, totales) y corregí importes si hace falta.</div>${(m.adicionales||[]).length&&m.tipo==='credito'?`<div class="small" data-notr>${EN()?'Check which card each line belongs to: changing one also changes the following lines of the same block.':'Revisá de qué plástico es cada línea: al cambiar una, cambian también las siguientes del mismo bloque.'}</div>`:''}
-   <div style="max-height:46vh;overflow:auto;margin-top:8px"><table class="t"><tr><th></th><th>Fecha</th><th>Detalle</th><th style="text-align:right">Importe</th></tr>${L.map((l,i)=>`<tr style="${l.inc?'':'opacity:.4'}"><td><input type="checkbox" ${l.inc?'checked':''} onchange="IMP.lineas[${i}].inc=this.checked;drawImport()"></td><td>${fdia(l.fecha)}</td><td>${esc(l.desc)}${l.n?` <span class="chip">${l.c}/${l.n}</span>`:''}${(m.adicionales||[]).length&&m.tipo==='credito'?`<br><select class="plsel" onchange="setPlImp(${i},this.value)"><option value="" ${!l.pl?'selected':''}>💳 ${EN()?'Holder':'Titular'}</option>${m.adicionales.map(a=>`<option ${l.pl===a?'selected':''}>${esc(a)}</option>`).join('')}</select>`:''}${l.mon===M2()?' <span class="chip w">US$</span>':''}</td><td class="n"><input class="in" style="width:110px;padding:5px;text-align:right" value="${String(l.importe).replace('.',DS())}" onchange="IMP.lineas[${i}].importe=numIn(this.value)||0"></td></tr>`).join('')}</table></div>
+  else{const L=IMP.lineas;const mt=IMP.meta;if(mt&&mt.saldoIni!=null&&mt.saldoFin!=null){const sum=L.filter(l=>l.inc).reduce((a,l)=>a+l.importe,0);const cal=Math.round((mt.saldoIni+sum)*100)/100;const okS=Math.abs(cal-mt.saldoFin)<0.05;
+    h+=`<div class="sug ${okS?'g':'b'} mt"><span class="e">${okS?'✅':'⚠️'}</span><div><b>${EN()?'Balance check':'Control de saldos'}</b><p>${EN()?'Opening':'Saldo inicial'} ${fmt(mt.saldoIni)} + ${EN()?'movements':'movimientos'} ${fmt(sum)} = ${fmt(cal)} · ${EN()?'bank closing balance':'saldo final del banco'} ${fmt(mt.saldoFin)}${okS?'':` · ${EN()?'difference':'diferencia'} ${fmt(mt.saldoFin-cal)}`}</p><p class="small">${EN()?'Amounts are taken from the balance changes; negative = debit, positive = credit.':'Los importes salen de la variación del saldo: negativo = débito, positivo = crédito.'}</p></div></div>`}
+   h+=`<div class="small mt">${L.length} líneas detectadas. Destildá las que no correspondan (saldos, totales) y corregí importes si hace falta.</div>${(m.adicionales||[]).length&&m.tipo==='credito'?`<div class="small" data-notr>${EN()?'Check which card each line belongs to: changing one also changes the following lines of the same block.':'Revisá de qué plástico es cada línea: al cambiar una, cambian también las siguientes del mismo bloque.'}</div>`:''}
+   <div style="max-height:46vh;overflow:auto;margin-top:8px"><table class="t"><tr><th></th><th>Fecha</th><th>Detalle</th><th style="text-align:right">Importe</th></tr>${L.map((l,i)=>`<tr style="${l.inc?'':'opacity:.4'}"><td><input type="checkbox" ${l.inc?'checked':''} onchange="IMP.lineas[${i}].inc=this.checked;drawImport()"></td><td>${fdia(l.fecha)}</td><td>${esc(l.desc)}${l.n?` <span class="chip">${l.c}/${l.n}</span>`:''}${(m.adicionales||[]).length&&m.tipo==='credito'?`<br><select class="plsel" onchange="setPlImp(${i},this.value)"><option value="" ${!l.pl?'selected':''}>💳 ${EN()?'Holder':'Titular'}</option>${m.adicionales.map(a=>`<option ${l.pl===a?'selected':''}>${esc(a)}</option>`).join('')}</select>`:''}${l.mon===M2()?' <span class="chip w">US$</span>':''}${l.saldo!=null?`<div class="small">${EN()?'balance':'saldo'} ${fmt(l.saldo)}</div>`:''}</td><td class="n"><input class="in" style="width:110px;padding:5px;text-align:right" value="${String(l.importe).replace('.',DS())}" onchange="IMP.lineas[${i}].importe=numIn(this.value)||0"></td></tr>`).join('')}</table></div>
    <div class="actions"><button class="btn ghost" onclick="IMP.lineas=null;drawImport()">Volver</button><button class="btn" onclick="guardarImport()">Conciliar</button></div>`}
   $('#sheet').innerHTML=h;
 }
 async function leerArchivo(f){if(!f)return;try{
   if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){toast('Leyendo PDF…');IMP.texto=await pdfTexto(f)}else IMP.texto=await f.text();
   procesar()}catch(e){toast('No pude leer el PDF aquí. Abrilo, copiá el texto (Seleccionar todo) y pegalo.');console.log(e)}}
-function procesar(){const anio=IMP.cierre?+IMP.cierre.slice(0,4):null;const mm=met(IMP.metodo);const hs=mm&&mm.tipo==='credito'?(mm.adicionales||[]):[];const L=parseTexto(IMP.texto,anio,hs);
+function procesar(){const anio=IMP.cierre?+IMP.cierre.slice(0,4):null;const mm=met(IMP.metodo);const hs=mm&&mm.tipo==='credito'?(mm.adicionales||[]):[];let L=null;IMP.meta=null;
+  if(mm&&mm.tipo!=='credito'){const B=parseBanco(IMP.texto,anio);if(B.length&&B.filter(b=>b.saldo!=null).length>=B.length*0.6){L=B;IMP.meta=B.meta}}
+  if(!L)L=parseTexto(IMP.texto,anio,hs);
   if(!L.length)return toast('No encontré líneas con fecha e importe');
   L.forEach(l=>{if(/saldo anterior|saldo actual|total|pago m[ií]nimo|l[ií]mite|su pago|pago en (pesos|usd|d[oó]lares)/i.test(l.desc))l.inc=false});
   if(met(IMP.metodo)?.tipo==='credito'&&!IMP.cierre){IMP.cierre=L.reduce((a,l)=>l.fecha>a?l.fecha:a,'')}
   IMP.lineas=L;drawImport()}
 function setPlImp(i,v){const L=IMP.lineas;const prev=L[i].pl||'';for(let k=i;k<L.length;k++){if(k>i&&(L[k].pl||'')!==prev)break;L[k].pl=v}drawImport()}
-function guardarImport(){const r={id:uid(),metodo:IMP.metodo,cierre:IMP.cierre||'',creado:today(),lineas:IMP.lineas.filter(l=>l.inc).map(({inc,...l})=>l)};
+function guardarImport(){const r={id:uid(),metodo:IMP.metodo,cierre:IMP.cierre||'',creado:today(),lineas:IMP.lineas.filter(l=>l.inc).map(({inc,ver,...l})=>l)};const mt=IMP.meta;if(mt){['saldoIni','saldoFin','desde','hasta'].forEach(k=>{if(mt[k]!=null)r[k]=mt[k]});if(!r.hasta&&r.lineas.length)r.hasta=r.lineas.map(l=>l.fecha).sort().pop()}
   S.resumenes.push(r);save();closeSheet();CONC_TAB='res';VIEW='conc';render();openResumen(r.id)}
 
 /* ---- Matching ---- */
@@ -1480,7 +1515,8 @@ function conciliar(r){
   const m=met(r.metodo);const cr=m&&m.tipo==='credito';const C=candidatos(r);const used=new Set();
   const conSigno=r.lineas.some(l=>l.importe<0);
   const ok=[],sinReg=[],aj=[],fx=[],cq=[],un=[];const costos={total:0,items:[]};
-  const L=r.lineas.map((l,i)=>Object.assign({i},l)).sort((a,b)=>(b.n?1:0)-(a.n?1:0));
+  const ini=r.lineas.map((l,i)=>Object.assign({i},l)).filter(l=>l.enIni);
+  const L=r.lineas.map((l,i)=>Object.assign({i},l)).filter(l=>!l.enIni).sort((a,b)=>(b.n?1:0)-(a.n?1:0));
   const enCiclo=c=>!cr||!r.cierre||!c.cierre||Math.abs(dayDiff(c.cierre,r.cierre))<=6;
   const tok=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z ]+/g,' ').replace(/\b(merpago|dlo|payu|ebn|mercadopago|k|f)\b/g,' ').replace(/\s+/g,' ').trim();
   const pare=(a,b)=>{const x=tok(a),y=tok(b);if(x.length<3||y.length<3)return false;const w=x.split(/\s+/).filter(t=>t.length>=4);return x.includes(y.slice(0,6))||y.includes(x.slice(0,6))||w.some(t=>y.includes(t))};
@@ -1512,7 +1548,7 @@ function conciliar(r){
   falt=falt.filter(c=>!un.some(u=>u.c===c));
   ok.forEach(o=>o.c.mov._c=true);aj.forEach(o=>o.c.mov._c=true);
   const plDe=l=>{if(l.pl!==undefined&&l.pl!==null)return l.pl;const o=ok.concat(fx,aj,cq).find(o=>o.l.i===l.i);return o?(o.c.mov.plastico||''):null};
-  return{ok,sinReg,falt,costos,aj,fx,cq,un,dp,lineas:r.lineas.length,plDe};
+  return{ok,sinReg,falt,costos,aj,fx,cq,un,dp,ini,lineas:r.lineas.length,plDe};
 }
 function nomPl(p){if(p===null||p===undefined)return'';return p?p:(EN()?'Holder':'Titular')}
 function chipPl(p){if(p===null||p===undefined)return'';return`<span class="chip ${p?'w':''}" style="font-size:11px;${p?'':'background:var(--priSoft);color:var(--pri)'}">💳 ${esc(nomPl(p))}</span>`}
@@ -1531,31 +1567,43 @@ function borrarDup(rid,movId){ask(EN()?'Delete this expense? It is not on the st
 function openResumen(id){
   const r=S.resumenes.find(x=>x.id===id);if(!r)return;const m=met(r.metodo);const res=conciliar(r);const en=EN();
   const tA=r.lineas.filter(l=>(l.mon||M1())!==M2()).reduce((a,l)=>a+l.importe,0),tU=r.lineas.filter(l=>l.mon===M2()).reduce((a,l)=>a+l.importe,0);
-  const ap=totApp(r);const conf=res.ok.length+res.fx.length;
+  const ap=totApp(r);const conf=res.ok.length+res.fx.length+res.ini.length;
   let h=`<div class="grab"></div><h3>${esc(m?.nombre||'')}${r.cierre?' · '+(en?'closing ':'cierre ')+fdia(r.cierre):''}<button class="x" onclick="closeSheet()">✕</button></h3>
   <div class="kpis" style="margin-top:6px"><div class="kpi"><div class="l">${en?'Statement total':'Total resumen'}</div><div class="v" style="font-size:17px">${fmt(tA)}</div>${tU?`<div class="s">+ ${fmt2(tU,M2())}</div>`:''}</div><div class="kpi"><div class="l">${en?'Matched':'Conciliado'}</div><div class="v pos" style="font-size:17px">${res.lineas?Math.round(conf/res.lineas*100):0}%</div><div class="s">${conf} ${en?'of':'de'} ${res.lineas}</div></div></div>`;
   if(ap){const dA=tA-ap.ars,dU=tU-ap.usd;const okT=Math.abs(dA)<=Math.max(5,Math.abs(tA)*0.0005)&&Math.abs(dU)<0.05;
     h+=okT?`<div class="sug g mt"><span class="e">✅</span><div><b>${en?'The app matches the statement':'La app coincide con el resumen'}</b><p>${en?'Total in the app for this closing':'Total en la app para este cierre'}: ${fmt(ap.ars)}${ap.usd?' + '+fmt2(ap.usd,M2()):''}.</p></div></div>`
     :`<div class="sug b mt"><span class="e">⚠️</span><div><b>${en?'Difference with the app':'Diferencia con la app'}: ${fmt(dA)}${Math.abs(dU)>=0.05?' · '+fmt2(dU,M2()):''}</b><p>${en?'Bank':'Banco'}: ${fmt(tA)}${tU?' + '+fmt2(tU,M2()):''} · App: ${fmt(ap.ars)}${ap.usd?' + '+fmt2(ap.usd,M2()):''}${ap.est>0.5?` (${en?'incl.':'incluye'} ${fmt(ap.est)} ${en?'estimated':'estimado'})`:''}.</p>${(()=>{const ars=c=>(c.mon||M1())===M2()?0:c.imp;const sR=res.sinReg.filter(l=>(l.mon||M1())!==M2()).reduce((a,l)=>a+l.importe,0),fT=res.falt.reduce((a,c)=>a+(c.sg<0?-1:1)*ars(c),0)+res.un.reduce((a,u)=>a+ars(u.c),0),aD=res.aj.concat(res.fx).reduce((a,o)=>a+((o.l.mon||M1())===M2()?0:Math.abs(o.l.importe)-o.c.imp),0);const otr=dA-(sR-fT+aD);
       return`<table class="t" style="margin-top:6px">${Math.abs(sR)>0.5?`<tr><td>⚠️ ${en?'Not loaded':'No cargados'}</td><td class="n">${fmt(sR)}</td></tr>`:''}${Math.abs(fT)>0.5?`<tr><td>✖ ${en?'Loaded, not on statement':'Cargados que no aparecen'}</td><td class="n">${fmt(-fT)}</td></tr>`:''}${Math.abs(aD)>0.5?`<tr><td>✏️ ${en?'Amount differences':'Diferencias de importe'}</td><td class="n">${fmt(aD)}</td></tr>`:''}${Math.abs(otr)>1?`<tr><td>❔ ${en?'Other (dates, other statements)':'Otras (fechas, otros resúmenes)'}</td><td class="n">${fmt(otr)}</td></tr>`:''}</table>${(()=>{const ym=r.cierre.slice(0,7);const ot=res.ok.filter(o=>o.c.cierre&&o.c.cierre.slice(0,7)!==ym);return ot.length?`<p class="small">${en?'In the app these fall in another statement':'En la app caen en otro resumen'}: ${ot.slice(0,6).map(o=>`${esc(o.l.desc)} ${fmt(o.c.imp)} (${en?'closing':'cierre'} ${fdia(o.c.cierre)})`).join(' · ')}. ${en?'Usually purchases made on the closing day.':'Suele pasar con compras hechas el mismo día del cierre.'}</p>`:''})()}`})()}<p>${en?'Resolve the items below; the difference should go to zero.':'Resolvé las partidas de abajo; la diferencia tiene que llegar a cero.'}</p></div></div>`}
+  if(m&&m.tipo!=='credito'&&r.saldoFin!=null&&r.hasta){const sa=(saldos(r.hasta)[m.tipo==='debito'&&m.cuenta?m.cuenta:m.id])||0;const d=Math.round((r.saldoFin-sa)*100)/100;const okB=Math.abs(d)<=1;
+    const sR=res.sinReg.filter(l=>(l.mon||M1())!==M2()).reduce((a,l)=>a+l.importe,0),fT=res.falt.reduce((a,c)=>a+(c.sg<0?-1:1)*c.imp,0);const resto=Math.round((d-sR+fT)*100)/100;let kIni=0;{const sr=res.sinReg.filter(l=>(l.mon||M1())!==M2()).slice().sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:a.i-b.i);let cum=0;for(let k=0;k<sr.length&&k<12;k++){cum+=sr[k].importe;if(Math.abs(resto+cum)<=1){kIni=k+1;RESINI=sr.slice(0,kIni).map(l=>l.i);break}}}
+    h+=okB?`<div class="sug g mt"><span class="e">✅</span><div><b>${en?'Balance matches the bank':'El saldo coincide con el banco'}</b><p>${en?'Balance at':'Saldo al'} ${fdia(r.hasta)}: ${fmt(r.saldoFin)}</p></div></div>`
+    :`<div class="sug b mt"><span class="e">⚠️</span><div><b>${en?'Balance difference':'Diferencia de saldo'}: ${fmt(d)}</b><p>${en?'Bank':'Banco'} ${fmt(r.saldoFin)} · App ${fmt(sa)} (${en?'at':'al'} ${fdia(r.hasta)})</p><table class="t" style="margin-top:6px">${Math.abs(sR)>0.5?`<tr><td>⚠️ ${en?'Not loaded':'No cargados'}</td><td class="n">${fmt(sR)}</td></tr>`:''}${Math.abs(fT)>0.5?`<tr><td>✖ ${en?'Loaded, not on statement':'Cargados que no aparecen'}</td><td class="n">${fmt(-fT)}</td></tr>`:''}${Math.abs(resto)>1?`<tr><td>❔ ${en?'Other (opening balance, earlier periods)':'Otras (saldo inicial, períodos anteriores)'}</td><td class="n">${fmt(resto)}</td></tr>`:''}</table>${kIni?`<p><b>${en?`The first ${kIni} movements (${fmt(-resto)}) are already inside the opening balance you set in the app.`:`Los primeros ${kIni} movimientos (${fmt(-resto)}) ya están dentro del saldo inicial que cargaste en la app.`}</b> ${en?'Do not load them, or they will count twice.':'No los cargues: se contarían dos veces.'}</p><button class="btn sm" onclick="marcarIni('${r.id}')">${en?'Mark as already included':'Marcar como ya incluidos'} (${kIni})</button>`:''}${!res.sinReg.length&&Math.abs(resto)>1?`<p>${en?'Everything on the statement is loaded. The rest comes from the opening balance or older movements.':'Todo lo del resumen está cargado. Lo que queda viene del saldo inicial de la cuenta o de movimientos anteriores.'}</p><button class="btn sm" onclick="ajSaldoIni('${r.id}',${resto})">${en?'Adjust opening balance':'Ajustar saldo inicial'} (${fmt(resto)})</button>`:`<p>${en?'Load the missing items below; the difference should go to zero.':'Cargá las partidas de abajo; la diferencia tiene que llegar a cero.'}</p>`}</div></div>`}
   h+=bloqueCorr(r.metodo);
-  if(res.costos.total)h+=`<div class="sug b"><span class="e">🏦</span><div><b>${en?'Bank and tax charges':'Costos bancarios/impositivos'}: ${fmt(res.costos.total)}</b><p>${res.costos.items.slice(0,5).map(l=>esc(l.desc)).join(' · ')}</p></div></div>`;
+  if(res.costos.total)h+=`<div class="sug b"><span class="e">🏦</span><div><b>${en?'Bank and tax charges':'Costos bancarios/impositivos'}: ${fmt(res.costos.total)}</b><p>${res.costos.items.slice(0,5).map(l=>esc(l.desc.split(' · ')[0])).join(' · ')}${res.costos.items.length>5?' …':''}</p>${m&&m.tipo!=='credito'?`<button class="btn sm" onclick="regCostos('${r.id}')">${en?'Record all':'Registrar todos'} (${res.costos.items.length})</button>`:''}</div></div>`;
   const ln=(l,extra)=>`${fdia(l.fecha)}${l.n?' · '+(en?'inst. ':'cuota ')+l.c+'/'+l.n:''} ${chipPl(res.plDe(l))}${extra||''}`;
   if(res.fx.length)h+=`<h3 style="font-size:15px;margin-top:12px">🔁 ${en?'Automatic debits found':'Débitos automáticos encontrados'} (${res.fx.length})</h3><p class="small" style="margin:0">${en?'They match your fixed expenses. Confirm them so they stop being projected.':'Coinciden con tus gastos fijos. Confirmalos para que dejen de figurar como proyectados (no se duplican).'}</p><div class="list">${res.fx.map(o=>`<div class="it"><div class="ico" style="background:var(--goodSoft)">🔁</div><div class="tx"><div class="t1">${esc(o.c.mov.desc)}</div><div class="t2">${ln(o.l)} · ${esc(o.l.desc)}</div></div><div class="am">${fmt2(Math.abs(o.l.importe),o.l.mon)}<br><button class="btn sm" onclick="confFijo('${r.id}',${o.l.i},'${o.c.key}')">${en?'Confirm':'Confirmar'}</button></div></div>`).join('')}</div>${res.fx.length>1?`<button class="btn sec full mt" onclick="confFijosTodos('${r.id}')">${en?'Confirm all':'Confirmar todos'} (${res.fx.length})</button>`:''}`;
   if(res.aj.length)h+=`<h3 style="font-size:15px;margin-top:12px">✏️ ${en?'Estimates to correct':'Estimados a corregir'} (${res.aj.length})</h3><div class="list">${res.aj.map(o=>`<div class="it"><div class="ico" style="background:var(--warnSoft)">✏️</div><div class="tx"><div class="t1">${esc(o.c.mov.desc)}${o.c.fijo?` <span class="chip">${en?'projected':'proyectado'}</span>`:''}</div><div class="t2">${en?'Estimated':'Estimado'} ${fmt2(o.c.imp,o.c.mon)} → ${en?'real':'real'} ${fmt2(Math.abs(o.l.importe),o.l.mon)} ${chipPl(res.plDe(o.l))}</div><div class="t2">${esc(o.l.desc)}</div></div><div class="am"><button class="btn sm" onclick="confFijo('${r.id}',${o.l.i},'${o.c.key}')">${en?'Use real':'Usar real'}</button></div></div>`).join('')}</div>`;
   if(res.cq.length)h+=`<h3 style="font-size:15px;margin-top:12px">🔢 ${en?'Different installments':'Cuotas distintas'} (${res.cq.length})</h3><p class="small" style="margin:0">${en?'Same purchase, but loaded with another number of installments.':'Es la misma compra, pero cargada con otra cantidad de cuotas.'}</p><div class="list">${res.cq.map(o=>`<div class="it"><div class="ico" style="background:var(--warnSoft)">🔢</div><div class="tx"><div class="t1">${esc(o.c.mov.desc||cat(o.c.mov.cat).nombre)}</div><div class="t2">${en?'Loaded':'Cargado'}: ${o.c.mov.cuotas||1} ${en?'inst.':'cuota(s)'} · ${en?'statement':'resumen'}: ${o.l.n} ${en?'inst.':'cuotas'} ${chipPl(res.plDe(o.l))}</div><div class="t2">${esc(o.l.desc)} · ${fmt(Math.abs(o.l.importe))} × ${o.l.n}</div></div><div class="am"><button class="btn sm" onclick="fixCuotas('${r.id}','${o.c.mov.id}',${o.l.n})">${en?'Fix':'Corregir'}</button></div></div>`).join('')}</div>`;
   if(res.un.length)h+=`<h3 style="font-size:15px;margin-top:12px">🔗 ${en?'Projected and already loaded':'Proyectado y ya cargado'} (${res.un.length})</h3><p class="small" style="margin:0">${en?'The fixed expense is still projected although you loaded it as a normal expense. Link them to avoid counting it twice.':'El gasto fijo sigue proyectado aunque ya lo cargaste como gasto común. Unilos para no contarlo dos veces.'}</p><div class="list">${res.un.map(u=>`<div class="it"><div class="ico" style="background:var(--warnSoft)">🔗</div><div class="tx"><div class="t1">${esc(u.c.mov.desc)} ↔ ${esc(u.o.c.mov.desc||'')}</div><div class="t2">${en?'Projected':'Proyectado'} ${fmt2(u.c.imp,u.c.mon)} · ${en?'loaded':'cargado'} ${fmt2(u.o.c.imp,u.o.c.mon)}</div></div><div class="am"><button class="btn sm" onclick="unirFijo('${r.id}','${u.o.c.mov.id}','${u.c.fijo}','${u.c.ym}')">${en?'Link':'Unir'}</button></div></div>`).join('')}</div>`;
-  if(res.sinReg.length){h+=`<h3 style="font-size:15px;margin-top:12px">⚠️ ${en?'On the statement, not loaded':'En el resumen, no cargados'} (${res.sinReg.length})</h3><div class="list">${res.sinReg.map(l=>`<div class="it"><div class="ico" style="background:var(--warnSoft)">${l.importe<0?'↩️':'❓'}</div><div class="tx"><div class="t1">${esc(l.desc||'(sin detalle)')}</div><div class="t2">${ln(l)}${l.importe<0?` · <span class="chip g">${en?'credit':'a favor'}</span>`:''}</div></div><div class="am">${fmt2(l.importe,l.mon)}<br><button class="btn sm sec" onclick="event.stopPropagation();regDesdeLinea('${r.id}',${l.i})">${en?'Add':'Cargar'}</button></div></div>`).join('')}</div>`}
+  if(res.sinReg.length){h+=`<h3 style="font-size:15px;margin-top:12px">⚠️ ${en?'On the statement, not loaded':'En el resumen, no cargados'} (${res.sinReg.length})</h3><div class="list">${res.sinReg.map(l=>`<div class="it"><div class="ico" style="background:var(--warnSoft)">${(m&&m.tipo==='credito'?l.importe<0:l.importe>0)?'↩️':'❓'}</div><div class="tx"><div class="t1">${esc(l.desc||'(sin detalle)')}</div><div class="t2">${ln(l)}${(m&&m.tipo==='credito'?l.importe<0:l.importe>0)?` · <span class="chip g">${m&&m.tipo==='credito'?(en?'credit':'a favor'):(en?'credit':'crédito')}</span>`:''}</div></div><div class="am">${fmt2(l.importe,l.mon)}<br><button class="btn sm sec" onclick="event.stopPropagation();regDesdeLinea('${r.id}',${l.i})">${en?'Add':'Cargar'}</button></div></div>`).join('')}</div>`}
   if(res.falt.length)h+=`<h3 style="font-size:15px;margin-top:12px">✖ ${en?'Loaded but not on the statement':'Cargados que no aparecen'} (${res.falt.length})</h3><p class="small" style="margin:0">${en?'They may come in the next statement, have another amount or be duplicates.':'Pueden entrar en el próximo resumen, tener otro importe o estar duplicados.'}</p><div class="list">${res.falt.map(c=>`<div class="it"><div class="ico" style="background:var(--badSoft)">${cat(c.mov.cat).e||'🔁'}</div><div class="tx" ${c.fijo?'':`onclick="closeSheet();openMov('${c.mov.id}')"`}><div class="t1">${esc(c.mov.desc||cat(c.mov.cat).nombre)}${c.fijo?` <span class="chip">${en?'projected':'proyectado'}</span>`:''}</div><div class="t2">${fdia(c.fecha)}${c.n>1?' · cuota '+c.c+'/'+c.n:''} ${chipPl(c.mov.plastico||'')}</div>${res.dp.has(c.key)?`<div class="t2" style="color:var(--bad)">⚠ ${en?'Possible duplicate of':'Posible duplicado de'} «${esc(res.dp.get(c.key).desc||'')}» ${fdia(res.dp.get(c.key).fecha)}</div>`:''}</div><div class="am">${fmt2(c.sg<0?-c.imp:c.imp,c.mon)}${!c.fijo&&!c.mov.ancla?`<br><button class="btn sm sec" onclick="borrarDup('${r.id}','${c.mov.id}')">🗑</button>`:''}${c.fijo?`<br><button class="btn sm sec" title="${en?'Skip this month':'Omitir este mes'}" onclick="S.skip['${c.fijo}|${c.ym}']=1;save();toast('${en?'Skipped for this month':'Omitido este mes'}');openResumen('${r.id}');render()">⏭</button>`:''}</div></div>`).join('')}</div>`;
+  if(res.ini.length)h+=`<details class="mt"><summary>⏮ ${en?'Already in opening balance':'Ya incluidos en el saldo inicial'} (${res.ini.length})</summary><table class="t">${res.ini.map(l=>`<tr><td>${fdia(l.fecha)}</td><td>${esc(l.desc)}</td><td class="n">${fmt2(l.importe,l.mon)}</td><td><button class="btn sm ghost" onclick="S.resumenes.find(x=>x.id==='${r.id}').lineas[${l.i}].enIni=false;save();openResumen('${r.id}')">↺</button></td></tr>`).join('')}</table></details>`;
   if(res.ok.length)h+=`<details class="mt"><summary>✔ ${en?'Matched':'Conciliados'} (${res.ok.length})</summary><table class="t">${res.ok.map(o=>`<tr><td>${fdia(o.l.fecha)}</td><td>${esc(o.l.desc)} ${chipPl(res.plDe(o.l))}<div class="small">↔ ${esc(o.c.mov.desc||cat(o.c.mov.cat).nombre)} ${fdia(o.c.fecha)}</div></td><td class="n">${fmt2(o.l.importe,o.l.mon)}</td></tr>`).join('')}</table></details>`;
   h+=`<div class="actions"><button class="btn danger" style="flex:0 0 auto" onclick="ask('${en?'Delete this imported statement?':'¿Borrar este resumen importado?'}','${en?'Delete':'Borrar'}',1).then(ok=>{if(ok){S.resumenes=S.resumenes.filter(x=>x.id!=='${r.id}');save();closeSheet();render()}})">🗑</button><button class="btn" onclick="closeSheet()">${en?'Done':'Listo'}</button></div>`;
   $('#sheet').innerHTML=h;openSheet();
 }
+let RESINI=[];function marcarIni(rid){const r=S.resumenes.find(x=>x.id===rid);RESINI.forEach(i=>{if(r.lineas[i])r.lineas[i].enIni=true});save();toast(EN()?'Marked: they will not be loaded':'Marcados: no se van a cargar');openResumen(rid)}
+const catCosto=d=>/\biva\b|sellos|impuesto|ley 25413|imp\.?\s?(deb|cred)|percep|ganancias|db\.?\s?rg|ret(enci[oó]n)?\b/i.test(d)?'imp':'banco';
+function regCostos(rid){const r=S.resumenes.find(x=>x.id===rid);const m=met(r.metodo);const res=conciliar(r);const its=res.costos.items;if(!its.length)return;
+  its.forEach(l=>S.movs.push({id:uid(),tipo:'gasto',fecha:l.fecha,hora:'',importe:Math.abs(l.importe),moneda:l.mon||M1(),desc:l.desc.split(' · ')[0],cat:catCosto(l.desc),metodo:m.id,cuotas:1,quien:S.miembros[0]}));
+  save();toast(EN()?`${its.length} charges recorded`:`${its.length} costos registrados`);openResumen(rid);render()}
+function ajSaldoIni(rid,v){const r=S.resumenes.find(x=>x.id===rid);const m=met(r.metodo);if(!m)return;const id=m.tipo==='debito'&&m.cuenta?m.cuenta:m.id;const c=met(id);
+  ask(EN()?`Change the opening balance of ${c.nombre} by ${fmt(v)}?`:`¿Sumar ${fmt(v)} al saldo inicial de ${c.nombre}? Hacelo solo si ya cargaste todo lo del resumen.`,EN()?'Adjust':'Ajustar').then(ok=>{if(!ok)return;c.saldoInicial=Math.round(((+c.saldoInicial||0)+v)*100)/100;save();toast(EN()?'Opening balance adjusted':'Saldo inicial ajustado');openResumen(rid);render()})}
 function regDesdeLinea(rid,i){const r=S.resumenes.find(x=>x.id===rid);const l=r.lineas[i];const m=met(r.metodo);const cr=m.tipo==='credito';
   const pl=l.pl!==undefined&&l.pl!==null?l.pl:'';
   const ingreso=cr?l.importe<0:(l.importe<0?false:l.importe>0&&r.lineas.some(x=>x.importe<0));
   const pre={fecha:l.fecha,hora:'',importe:Math.abs(l.n?l.importe*l.n:l.importe),desc:l.desc,cuotas:l.n||1,moneda:l.mon||M1()};
-  if(ingreso)Object.assign(pre,{tipo:'ingreso',destino:m.id,cat:cr?'reint':'',cuotas:1,importe:Math.abs(l.importe)});else Object.assign(pre,{tipo:'gasto',metodo:m.id,cat:COSTOS.test(l.desc)?'banco':'',plastico:pl,quien:quienPl(m,pl)});
+  if(ingreso)Object.assign(pre,{tipo:'ingreso',destino:m.id,cat:cr?'reint':'',cuotas:1,importe:Math.abs(l.importe)});else Object.assign(pre,{tipo:'gasto',metodo:m.id,cat:COSTOS.test(l.desc)?catCosto(l.desc):'',plastico:pl,quien:quienPl(m,pl)});
   if(l.n&&l.c>1)toast((EN()?'Installment ':'Cuota ')+l.c+'/'+l.n+(EN()?': set the original purchase date':': ajustá la fecha a la de compra original'));
   closeSheet();openMov(null,pre);F._after=()=>setTimeout(()=>openResumen(rid),50)}
 
@@ -1748,7 +1796,7 @@ function vAjustes(){
   <div class="card"><h2 data-h="compartidas">☁️ Tarjetas compartidas${hi('compartidas')}</h2><p class="small" style="margin-top:0">Para titulares con adicionales: los gastos del adicional te llegan al instante, con aviso en el teléfono.</p>
    <button class="btn full" onclick="openCuenta()">${cloudOK()?(CL().nombre?'☁️ Mi cuenta compartida':'Crear cuenta / ingresar'):'Configurar'}</button></div>
   <div class="card"><h2>❓ Ayuda</h2><p class="small" style="margin-top:0">Tutorial, guía de cada pantalla y glosario de palabras financieras.</p><button class="btn full" onclick="openAyuda()">Abrir ayuda</button></div>
-  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.6.1 · ${S.movs.length} movimientos</div>`;
+  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.7 · ${S.movs.length} movimientos</div>`;
   return h;
 }
 let MF=null;

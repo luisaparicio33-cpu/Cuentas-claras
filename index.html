@@ -189,14 +189,23 @@ nav.bot .fab{position:relative}nav.bot .fab .fbg{position:absolute;top:-2px;righ
 .spot.alert{border-color:var(--bad)!important}
 .hi{width:30px;height:30px;border-radius:9px;background:var(--chip);color:#fff;display:inline-grid;place-items:center;flex:none}
 .home .spot .hi svg,.hi svg{width:18px!important;height:18px!important;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.sl .tl{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sl .stl{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden}
 .home .spot{background:var(--tile)}
-.home .spot .sl{font-size:clamp(14.5px,2.15vh,17px);color:var(--ink);font-weight:700}
+.home.ini .spot .sl{font-size:clamp(14.5px,2.15vh,17px);color:var(--ink);font-weight:700}
 .home .spot.warn{border-color:var(--warn)!important}
+.home.ini .spot.libre .sl,.home.ini .spot.adi .sl{font-size:clamp(14px,1.9vh,16px)!important;overflow:hidden;text-overflow:ellipsis}
+.home>.hhome,.home .ovl>*:not(.g22){flex:none}.home .spot .sl .stl>span{font-size:inherit!important;color:inherit;overflow:hidden;text-overflow:ellipsis}.home .ctl.tight{line-height:1.4!important}.home .fhid{display:none!important}
+.home{height:var(--avail);min-height:0!important}.home .ovl{min-height:0}
+.home .g22{flex:1 1 0;min-height:0;grid-auto-rows:minmax(0,1fr)}.home .spot{overflow:hidden;min-height:0}
+.home .g22 .spot{justify-content:flex-start;gap:6px}.home .g22 .spot>div:last-child{margin:0!important}
+.home .g22 .gdn{flex:1;min-height:0}.home .g22 .gdn svg{height:auto!important;max-height:100%;flex:1 1 0;min-height:0;width:auto;max-width:100%}
+.hi{width:36px;height:36px;border-radius:11px}.home .spot .hi svg,.hi svg{width:21px!important;height:21px!important}
+.home.ini .spot .sl{font-size:clamp(16px,min(2.6vh,5.1vw),22px)!important;letter-spacing:-.2px}
+.home.ini .g22 .spot .sv{font-size:clamp(18px,2.8vh,24px)}
+@media (max-height:700px){.hi{width:30px;height:30px;border-radius:9px}.home .spot .hi svg{width:18px!important;height:18px!important}.home .spot .sl{font-size:16px!important}}
 .home .spot.libre .hi{background:var(--good)}.home .spot.libre.mal .hi{background:var(--bad)}
 .home .spot.adi{border:1px solid transparent!important}.home .spot.adi .sl{color:var(--ink)!important}
 :root{--tile:#f6f1fc;--chip:#7439B8}:root[data-theme="dark"]{--tile:#211a30;--chip:#6a3aa6}
-@media (max-height:680px){.hi{width:26px;height:26px;border-radius:8px}.home .spot .hi svg{width:16px!important;height:16px!important}}
 .spot .sl{font-size:12.5px;color:var(--ink2);display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
 .spot .sl .ch{color:var(--muted);font-size:16px;line-height:1}
 .spot .sv{font-size:clamp(16px,2.5vh,21px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -762,18 +771,18 @@ function vInicio(){
   const ven=vencidos(),pv=porVencer(12),gc=topCats(gastosCat([ym]),7),cu=cuentasRes(ven),lb=libre();
   const gtot=gc.reduce((a,d)=>a+d.v,0);const pw=pvProx(pv);const ta=topeAdicional();const aj=ajenosPer([ym]).reduce((a,x)=>a+ars(x),0);
   const ajL=ta&&(aj>0.5||ta.tope)?`<div class="ss" style="color:${ta.tope&&ta.u>=ta.tope?'var(--bad)':'var(--ink2)'}">💳 ${esc(ta.tit)}: <span class="amt">${fmtC(ta.tope?ta.u:aj)}</span>${ta.tope?' de <span class="amt">'+fmtC(ta.tope)+'</span>':''}</div>`:'';const nom=(S.cloud&&S.cloud.nombre)||'';
-  let h=`<div class="home"><div class="hero hhome">${nom?`<div class="hl">Hola, ${esc(nom)}</div>`:''}</div><div class="ovl">
-  <div class="spot" data-h="spRes" onclick="go('dres')"><div class="sl"><span class="tl">${HI('res')}<span>Resultado del mes</span></span></div>
+  let h=`<div class="home ini"><div class="hero hhome">${nom?`<div class="hl">Hola, ${esc(nom)}</div>`:''}</div><div class="ovl">
+  <div class="spot" data-h="spRes" onclick="go('dres')"><div class="sl"><span class="stl">${HI('res')}<span>Resultado del mes</span></span></div>
    <div class="row" style="justify-content:space-between;align-items:flex-end;gap:8px"><div style="min-width:0"><div class="sv big amt ${res>=0?'pos':'neg'}">${sg(res)}</div><div class="ss">Ingresos <span class="amt">${fmtC(t.i)}</span> · Gastos <span class="amt">${fmtC(t.g)}</span></div></div>${spark(Array.from({length:6},(_,i)=>{const x=totales(ymAdd(ym,i-5));return x.i-x.g}),84,34)}</div>
    <div class="chips3">${['t','s','a'].map(k=>{const v=resPer(k).r;return`<span>${PERC[k]} <b class="amt ${v>=0?'pos':'neg'}">${v>0.5?'+':''}${fmtC(v)}</b></span>`}).join('')}</div></div>
   <div class="g22">
-   <div class="spot ${ven.total>0.5?'alert':''}" data-h="spVen" onclick="go('dven')"><div class="sl"><span class="tl">${HI('ven')}<span>Vencido</span></span></div>
+   <div class="spot ${ven.total>0.5?'alert':''}" data-h="spVen" onclick="go('dven')"><div class="sl"><span class="stl">${HI('ven')}<span>Vencido</span></span></div>
     ${ven.total>0.5?`<div><div class="sv neg amt">${fmt(ven.total)}</div><div class="ss">${ven.items.length} ${ven.items.length===1?'deuda':'deudas'} · desde ${MES[+ven.items[0].fecha.slice(5,7)-1]}</div>${[...new Set(ven.items.map(i=>i.nombre))].slice(0,2).map(n=>`<div class="ss ss2">· ${esc(n)}</div>`).join('')}</div>`:`<div><div class="sv pos">Al día</div><div class="ss">Sin deudas vencidas</div></div>`}</div>
-   <div class="spot ${pw&&pw.items.some(i=>(new Date(i.fecha)-new Date(today()))/864e5<=3)?'warn':''}" data-h="spPv" onclick="go('dpv')"><div class="sl"><span class="tl">${HI('pv')}<span>Por vencer</span></span></div>
+   <div class="spot ${pw&&pw.items.some(i=>(new Date(i.fecha)-new Date(today()))/864e5<=3)?'warn':''}" data-h="spPv" onclick="go('dpv')"><div class="sl"><span class="stl">${HI('pv')}<span>Por vencer</span></span></div>
     ${pw?`<div><div class="ss">Vence en ${MESL[+pw.ym.slice(5)-1]}</div><div class="sv amt">${fmt(pw.tot)}</div>${pw.items.slice(0,3).map((i,k)=>`<div class="ss${k?' ss2':''}">${fdia(i.fecha)} · ${esc(i.nombre)} <span class="amt">${fmtC(i.resta)}</span></div>`).join('')}</div>`:`<div><div class="sv pos">Nada</div><div class="ss">Sin vencimientos próximos</div></div>`}</div>
-   <div class="spot" data-h="spGas" onclick="PER='m';go('dgas')"><div class="sl"><span class="tl">${HI('gas')}<span>Gastos</span></span><span class="amt" style="font-weight:700;color:var(--ink)">${fmtC(gtot)}</span></div>
+   <div class="spot" data-h="spGas" onclick="PER='m';go('dgas')"><div class="sl"><span class="stl">${HI('gas')}<span>Gastos</span></span></div><div class="sv amt">${fmt(gtot)}</div>
     ${gc.length?`<div class="gdn">${donut2(gc,60)}<div class="lgm">${gc.slice(0,3).map(d=>`<div><i style="background:${d.c}"></i>${esc(d.l)} <b>${Math.round(d.v/gtot*100)}%</b></div>`).join('')}${gc.length>3?`<div class="ss">+${gc.length-3+(gc[gc.length-1].n?gc[gc.length-1].n-1:0)} rubros</div>`:''}</div></div>`:`<div><div class="ss" style="white-space:normal">Todavía no hay gastos este mes. Tocá <b>+</b> para cargar el primero.</div></div>`}</div>
-   <div class="spot" data-h="spCta" onclick="go('dcta')"><div class="sl"><span class="tl">${HI('cta')}<span>Cuentas</span></span></div>
+   <div class="spot" data-h="spCta" onclick="go('dcta')"><div class="sl"><span class="stl">${HI('cta')}<span>Cuentas</span></span></div>
     <div class="ctl"><div><span>Efectivo</span><b class="amt">${fmtC(cu.E)}</b></div><div><span>Bancos</span><b class="amt">${fmtC(cu.B+cu.W)}</b></div><div><span>Tarjetas</span><b class="amt ${cu.T>0.5?'neg':''}">${cu.T>0.5?'−':''}${fmtC(Math.abs(cu.T))}</b></div><div><span>Compromisos</span><b class="amt ${cu.comp>0.5?'neg':''}">${cu.comp>0.5?'−':''}${fmtC(cu.comp)}</b></div></div></div>
   </div>
   <div class="${ta?'duo':''}"><div class="spot libre ${lb.L<0?'mal':''}" data-h="spLibre" onclick="openLibre()">${HI(lb.L<0?'alr':'lib','li')}<div style="flex:1;min-width:0">${lb.L<0?`<div class="sl">Este mes no alcanza</div><div class="sv amt">Faltan ${fmt(-lb.L)}</div>`:`<div class="sl">Libre para gastar · ${lb.dias} ${lb.dias===1?'día':'días'}</div><div class="sv amt">${fmt(lb.dia)} por día</div>`}</div><div class="ins">${lb.L<0?'Ver detalle ›':insight()}</div></div>
@@ -903,7 +912,8 @@ function vCta(){const ven=vencidos();const C=cuentasRes(ven);const ef=efectivoMe
 /* ============ Privacidad y altura del inicio ============ */
 function applyPriv(){document.body.classList.toggle('priv',!!S.cfg.priv);const b=$('#eyeBtn');if(b){b.textContent=S.cfg.priv?'🙈':'👁';b.setAttribute('aria-label',S.cfg.priv?'Mostrar importes':'Ocultar importes')}}
 function togPriv(){S.cfg.priv=!S.cfg.priv;save();applyPriv();toast(S.cfg.priv?'Importes ocultos':'Importes visibles')}
-function fitHome(){const hd=$('header.top');if(!hd)return;const pb=parseFloat(getComputedStyle(document.body).paddingBottom)||0;document.documentElement.style.setProperty('--avail',Math.max(420,innerHeight-hd.offsetHeight-pb-28)+'px')}
+function fitHome(){const hd=$('header.top');if(!hd)return;const pb=parseFloat(getComputedStyle(document.body).paddingBottom)||0;const hm=document.querySelector('.home');const top=hm?hm.getBoundingClientRect().top+scrollY:hd.offsetHeight+28;const de=document.documentElement;let av=Math.max(400,Math.floor(innerHeight-pb-top-6));de.style.setProperty('--avail',av+'px');if(hm){const ex=document.scrollingElement.scrollHeight-innerHeight;if(ex>0&&av-ex>=400)de.style.setProperty('--avail',(av-ex)+'px');fitTiles()}}
+function fitTiles(){document.querySelectorAll('.home .fhid').forEach(e=>e.classList.remove('fhid'));document.querySelectorAll('.home .ctl.tight').forEach(e=>e.classList.remove('tight'));document.querySelectorAll('.home .g22 .spot').forEach(sp=>{const ov=()=>sp.scrollHeight>sp.clientHeight+1;if(!ov())return;const c=sp.querySelector('.ctl');if(c){c.classList.add('tight');if(!ov())return}const cand=[...sp.querySelectorAll('.ss2,.lgm>div')].reverse();for(const e of cand){e.classList.add('fhid');if(!ov())return}const sv=sp.querySelector('.gdn svg');if(sv&&ov())sv.classList.add('fhid')})}
 window.addEventListener('resize',fitHome);
 
 const fdia=s=>{const d=parseYmd(s);return EN()?MES[d.getMonth()]+' '+d.getDate():d.getDate()+' '+MES[d.getMonth()]};
@@ -1738,7 +1748,7 @@ function vAjustes(){
   <div class="card"><h2 data-h="compartidas">☁️ Tarjetas compartidas${hi('compartidas')}</h2><p class="small" style="margin-top:0">Para titulares con adicionales: los gastos del adicional te llegan al instante, con aviso en el teléfono.</p>
    <button class="btn full" onclick="openCuenta()">${cloudOK()?(CL().nombre?'☁️ Mi cuenta compartida':'Crear cuenta / ingresar'):'Configurar'}</button></div>
   <div class="card"><h2>❓ Ayuda</h2><p class="small" style="margin-top:0">Tutorial, guía de cada pantalla y glosario de palabras financieras.</p><button class="btn full" onclick="openAyuda()">Abrir ayuda</button></div>
-  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.6 · ${S.movs.length} movimientos</div>`;
+  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.6.1 · ${S.movs.length} movimientos</div>`;
   return h;
 }
 let MF=null;

@@ -187,6 +187,17 @@ nav.bot .fab{position:relative}nav.bot .fab .fbg{position:absolute;top:-2px;righ
 .ovl>.lbl:first-child{color:rgba(255,255,255,.92);margin-top:0}.home .ovl{flex:1;display:flex;flex-direction:column;gap:8px}
 .spot{background:var(--card);border-radius:16px;padding:11px 12px;box-shadow:var(--shadow);cursor:pointer;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:4px;border:1px solid transparent}
 .spot.alert{border-color:var(--bad)!important}
+#lockScr{position:fixed;inset:0;z-index:9999;background:#292B38;color:#fff;display:flex;align-items:center;justify-content:center;padding:20px;user-select:none;-webkit-user-select:none}
+#lockScr .lk-in{width:100%;max-width:340px;display:flex;flex-direction:column;align-items:center;gap:14px}
+#lockScr .lk-logo{width:150px;height:auto}#lockScr .lk-t{font-size:20px;font-weight:700;text-align:center}#lockScr .lk-s{font-size:13px;opacity:.75;text-align:center;min-height:18px}
+#lockScr .lk-dots{display:flex;gap:14px;height:18px}#lockScr .lk-dots i{width:14px;height:14px;border-radius:50%;border:2px solid #b99bd9}#lockScr .lk-dots i.f{background:#b99bd9}
+#lockScr .lk-dots.err{animation:lkshake .35s}@keyframes lkshake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+#lockScr .lk-pad{display:grid;grid-template-columns:repeat(3,72px);gap:16px 26px;margin-top:6px}
+#lockScr .lk-pad button{width:72px;height:72px;border-radius:50%;border:0;background:rgba(255,255,255,.09);color:#fff;font-size:28px;font-weight:600;display:grid;place-items:center}
+#lockScr .lk-pad button:active{background:rgba(185,155,217,.45)}#lockScr .lk-pad button.nb{background:transparent;font-size:24px}#lockScr .lk-pad button:disabled{opacity:.25}
+#lockScr .lk-pad svg{width:32px;height:32px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#lockScr .lk-link{background:none;border:0;color:#b99bd9;font-size:14px;margin-top:4px;padding:8px}
+body.lk-cover #app,body.lk-cover main,body.lk-cover #view,body.lk-cover nav.bot,body.lk-cover header.top{visibility:hidden}
 .hi{width:30px;height:30px;border-radius:9px;background:var(--chip);color:#fff;display:inline-grid;place-items:center;flex:none}
 .home .spot .hi svg,.hi svg{width:18px!important;height:18px!important;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sl .stl{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden}
@@ -1873,6 +1884,7 @@ function vAjustes(){
    <label class="f"><span>Formato de fecha en resúmenes importados</span><div class="seg"><button class="${fechaFmt()==='dmy'?'on':''}" onclick="S.cfg.fechaFmt='dmy';save();render()">DD/MM/AAAA</button><button class="${fechaFmt()==='mdy'?'on':''}" onclick="S.cfg.fechaFmt='mdy';save();render()">MM/DD/AAAA</button></div></label>
    <label class="f"><span>Tope "gasto hormiga"</span><input class="in" inputmode="decimal" value="${S.cfg.hormiga}" onchange="S.cfg.hormiga=numIn(this.value)||5000;save()"></label>
    <label class="f"><span>Tema</span><div class="seg">${[['auto','Automático'],['light','Claro'],['dark','Oscuro']].map(([k,l])=>`<button class="${S.cfg.theme===k?'on':''}" onclick="S.cfg.theme='${k}';save();applyTheme();render()">${l}</button>`).join('')}</div></label></div>
+  ${lkCard()}
   <div class="card"><h2 data-h="respaldo">💾 Respaldo${hi('respaldo')}</h2><p class="small" style="margin-top:0">Los datos se guardan sólo en este teléfono. Exportá un respaldo seguido (y antes de cambiar de celular).</p>
    <div class="two"><button class="btn sec" onclick="exportJSON()">⬇️ Exportar</button><label class="btn sec" style="text-align:center">⬆️ Importar<input type="file" accept=".json" hidden onchange="importJSON(this.files[0])"></label></div>
    <button class="btn ghost full mt" onclick="askText('Pegá aquí el texto del respaldo','').then(t=>{if(t)restaurar(t)})">Restaurar pegando texto</button>
@@ -1882,7 +1894,7 @@ function vAjustes(){
   <div class="card"><h2 data-h="compartidas">☁️ Tarjetas compartidas${hi('compartidas')}</h2><p class="small" style="margin-top:0">Para titulares con adicionales: los gastos del adicional te llegan al instante, con aviso en el teléfono.</p>
    <button class="btn full" onclick="openCuenta()">${cloudOK()?(CL().nombre?'☁️ Mi cuenta compartida':'Crear cuenta / ingresar'):'Configurar'}</button></div>
   <div class="card"><h2>❓ Ayuda</h2><p class="small" style="margin-top:0">Tutorial, guía de cada pantalla y glosario de palabras financieras.</p><button class="btn full" onclick="openAyuda()">Abrir ayuda</button></div>
-  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.8 · ${S.movs.length} movimientos</div>`;
+  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v5.9 · ${S.movs.length} movimientos</div>`;
   return h;
 }
 let MF=null;
@@ -2768,12 +2780,70 @@ function fabClick(){if(!(S.pend||[]).length)return openMov();
    <div class="it" onclick="closeSheet();setTimeout(()=>openMov(),60)"><div class="ico">＋</div><div class="tx"><div class="t1">Nuevo movimiento</div><div class="t2">Cargar a mano</div></div><div class="am">›</div></div></div>`;openSheet()}
 function fabBadge(){const b=$('nav.bot .fab');if(!b)return;const n=(S.pend||[]).length;let s=b.querySelector('.fbg');if(!n){if(s)s.remove();return}if(!s){s=document.createElement('span');s.className='fbg';b.appendChild(s)}s.textContent=n>9?'9+':n}
 
+
+/* ============ Bloqueo con PIN y huella/rostro (v5.9) ============ */
+const LK_KEY='cc_lock';
+function lkCfg(){try{return JSON.parse(localStorage.getItem(LK_KEY)||'null')}catch(e){return null}}
+function lkSave(c){try{if(c)localStorage.setItem(LK_KEY,JSON.stringify(c));else localStorage.removeItem(LK_KEY)}catch(e){}}
+const lkB64=u=>btoa(String.fromCharCode(...new Uint8Array(u))),lkU8=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+async function lkHash(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);return lkB64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:lkU8(salt),iterations:150000,hash:'SHA-256'},k,256))}
+async function bioDisp(){try{return !!(window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch(e){return false}}
+async function bioRegistrar(){const cred=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'Antiva'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'antiva',displayName:'Antiva'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000,attestation:'none'}});return lkB64(cred.rawId)}
+async function bioVerificar(id){const a=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:lkU8(id)}],userVerification:'required',timeout:60000}});if(!a||!a.response||!a.response.authenticatorData)return false;const f=new Uint8Array(a.response.authenticatorData)[32];return !!(f&4)}
+let LK={on:false,modo:'unlock',pin:'',tmp:'',len:4,fails:0,until:0,cb:null,bioBusy:false},lkHid=0;
+const LK_SVG='<svg class="lk-logo" viewBox="0 -320 800 325" aria-hidden="true"><path d="M0,0 L50,0 Q200,0 310,-102 L540,-315 L490,-315 Q340,-315 230,-213 Z" fill="#fff"/><path transform="translate(258,0)" d="M0,0 L50,0 Q200,0 310,-102 L540,-315 L490,-315 Q340,-315 230,-213 Z" fill="#b99bd9"/></svg>';
+const LK_FP='<svg viewBox="0 0 24 24"><path d="M12 11v4M8.5 7.5A5 5 0 0 1 17 11v2M7 11a5 5 0 0 1 .6-2.4M7 15v-4M17 17c-.3 1.6-1 3-2 4M12 3a8 8 0 0 1 8 8v1M4 15v-4a8 8 0 0 1 3-6.2M9.5 21c.8-1.6 1.3-3.6 1.4-5.5"/></svg>';
+function lkTxt(){const en=EN();return{unlock:[en?'Enter your PIN':'Ingresá tu PIN',''],alta1:[en?'Choose a PIN':'Elegí un PIN',(en?LK.len+' digits':LK.len+' dígitos')],alta2:[en?'Repeat the PIN':'Repetí el PIN',''],verif:[en?'Enter your current PIN':'Ingresá tu PIN actual',''],nuevo1:[en?'Choose a new PIN':'Elegí un PIN nuevo',(en?LK.len+' digits':LK.len+' dígitos')],nuevo2:[en?'Repeat the new PIN':'Repetí el PIN nuevo','']}[LK.modo]}
+function lkDraw(msg,err){const el=document.getElementById('lockScr');if(!el)return;const c=lkCfg();const t=lkTxt();const espera=LK.until>Date.now();
+  const bio=c&&c.bio&&(LK.modo==='unlock'||LK.modo==='verif');const canc=LK.modo!=='unlock';
+  el.innerHTML=`<div class="lk-in">${LK_SVG}<div class="lk-t">${t[0]}</div><div class="lk-dots ${err?'err':''}">${Array.from({length:LK.len},(_,i)=>`<i class="${i<LK.pin.length?'f':''}"></i>`).join('')}</div><div class="lk-s">${espera?(EN()?'Too many attempts. Wait ':'Demasiados intentos. Esperá ')+Math.ceil((LK.until-Date.now())/1000)+' s':(msg||t[1])}</div>
+  <div class="lk-pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button ${espera?'disabled':''} onclick="lkKey('${n}')">${n}</button>`).join('')}${bio?`<button class="nb" aria-label="${EN()?'Fingerprint or face':'Huella o rostro'}" onclick="lkBio()">${LK_FP}</button>`:canc?`<button class="nb" style="font-size:15px" onclick="lkCancel()">${EN()?'Cancel':'Cancelar'}</button>`:'<span></span>'}<button ${espera?'disabled':''} onclick="lkKey('0')">0</button><button class="nb" aria-label="${EN()?'Delete':'Borrar'}" onclick="lkKey('del')">⌫</button></div>
+  ${LK.modo==='unlock'?`<button class="lk-link" onclick="lkOlvide()">${EN()?'Forgot my PIN':'Olvidé mi PIN'}</button>`:''}</div>`;
+  if(espera)setTimeout(()=>{if(LK.on)lkDraw()},1000)}
+function lkOpen(modo,cb){LK.on=true;LK.modo=modo;LK.pin='';LK.cb=cb||null;let el=document.getElementById('lockScr');if(!el){el=document.createElement('div');el.id='lockScr';document.body.appendChild(el)}document.body.classList.remove('lk-cover');lkDraw()}
+function lkClose(){LK.on=false;LK.pin='';const el=document.getElementById('lockScr');if(el)el.remove();document.body.classList.remove('lk-cover')}
+function lkShow(){const c=lkCfg();if(!c||LK.on)return;LK.len=c.len||4;lkOpen('unlock');if(c.bio)setTimeout(()=>lkBio(true),400)}
+function lkCancel(){const cb=LK.cb;lkClose();if(cb)cb(false)}
+async function lkKey(k){if(LK.until>Date.now())return;if(k==='del'){LK.pin=LK.pin.slice(0,-1);return lkDraw()}if(LK.pin.length>=LK.len)return;LK.pin+=k;lkDraw();if(LK.pin.length<LK.len)return;
+  const pin=LK.pin;const c=lkCfg();
+  if(LK.modo==='alta1'||LK.modo==='nuevo1'){LK.tmp=pin;LK.modo=LK.modo==='alta1'?'alta2':'nuevo2';LK.pin='';return setTimeout(lkDraw,150)}
+  if(LK.modo==='alta2'||LK.modo==='nuevo2'){if(pin!==LK.tmp){LK.modo=LK.modo==='alta2'?'alta1':'nuevo1';LK.pin='';return setTimeout(()=>lkDraw(EN()?'They don\'t match. Try again.':'No coinciden. Probá de nuevo.',true),150)}
+    const salt=lkB64(crypto.getRandomValues(new Uint8Array(16)));const h=await lkHash(pin,salt);const nc=Object.assign({},c||{min:1},{h,salt,len:LK.len});lkSave(nc);const cb=LK.cb;lkClose();if(cb)cb(true);return}
+  const ok=c&&await lkHash(pin,c.salt)===c.h;
+  if(ok){LK.fails=0;const cb=LK.cb;lkClose();if(cb)cb(true);return}
+  LK.fails++;LK.pin='';if(LK.fails>=5)LK.until=Date.now()+30000*Math.pow(2,LK.fails-5);setTimeout(()=>lkDraw(EN()?'Wrong PIN':'PIN incorrecto',true),120)}
+async function lkBio(auto){const c=lkCfg();if(!c||!c.bio||LK.bioBusy)return;LK.bioBusy=true;try{if(await bioVerificar(c.bio)){LK.fails=0;LK.until=0;const cb=LK.cb;lkClose();if(cb)cb(true)}}catch(e){if(!auto)lkDraw(EN()?'Could not verify. Use your PIN.':'No se pudo verificar. Usá tu PIN.')}finally{LK.bioBusy=false}}
+async function lkOlvide(){const c=lkCfg();if(!c)return;
+  if(!c.bio){lkDraw(EN()?'Without fingerprint or face set up, the PIN cannot be recovered.':'Sin huella o rostro configurado, el PIN no se puede recuperar.');return}
+  try{if(await bioVerificar(c.bio)){LK.len=c.len||4;LK.modo='nuevo1';LK.pin='';LK.cb=null;lkDraw(EN()?'Identity verified. Choose a new PIN.':'Identidad verificada. Elegí un PIN nuevo.')}else lkDraw(EN()?'Could not verify.':'No se pudo verificar.')}catch(e){lkDraw(EN()?'Could not verify.':'No se pudo verificar.')}}
+function lkInit(){const c=lkCfg();if(c&&c.h)lkShow();
+  document.addEventListener('visibilitychange',()=>{const c=lkCfg();if(!c||!c.h)return;if(document.visibilityState==='hidden'){if(!LK.on){lkHid=Date.now();document.body.classList.add('lk-cover')}}
+    else{if(LK.on)return;const m=+c.min;if(lkHid&&Date.now()-lkHid>=m*60000)lkShow();else document.body.classList.remove('lk-cover')}})}
+function lkCard(){const c=lkCfg();const en=EN();const on=!!(c&&c.h);
+  return`<div class="card"><h2>🔒 ${en?'App lock':'Bloqueo de la app'}</h2>${on?`<table class="t"><tr><td>${en?'PIN':'PIN'}</td><td class="n">${'•'.repeat(c.len||4)}</td></tr><tr><td>${en?'Fingerprint / face':'Huella / rostro'}</td><td class="n">${c.bio?(en?'✔ active':'✔ activa'):(en?'not set':'sin configurar')}</td></tr></table>
+   <label class="f mt"><span>${en?'Lock after leaving the app':'Bloquear al salir de la app'}</span><div class="seg">${[[0,en?'Right away':'Al instante'],[1,'1 min'],[5,'5 min'],[15,'15 min']].map(([v,l])=>`<button class="${+c.min===v?'on':''}" onclick="lkSetMin(${v})">${l}</button>`).join('')}</div></label>
+   <div class="two mt"><button class="btn sec" onclick="lkCambiar()">${en?'Change PIN':'Cambiar PIN'}</button>${c.bio?`<button class="btn sec" onclick="lkBioOff()">${en?'Turn off biometrics':'Quitar huella/rostro'}</button>`:`<button class="btn sec" onclick="lkBioOn()">${en?'Add fingerprint/face':'Activar huella/rostro'}</button>`}</div>
+   <button class="btn ghost full mt" onclick="lkDesactivar()">${en?'Turn off lock':'Desactivar bloqueo'}</button>
+   <p class="small">${c.bio?(en?'If you forget the PIN, unlock with your fingerprint or face and choose a new one.':'Si olvidás el PIN, entrás con tu huella o rostro y elegís uno nuevo.'):(en?'⚠️ Without fingerprint or face, a forgotten PIN cannot be recovered.':'⚠️ Sin huella o rostro, un PIN olvidado no se puede recuperar.')}</p>`
+   :`<p class="small" style="margin-top:0">${en?'Ask for a PIN or your fingerprint/face when opening the app. If you forget the PIN, you get in with your fingerprint or face.':'Pide un PIN o tu huella/rostro al abrir la app. Si olvidás el PIN, entrás con tu huella o rostro y elegís uno nuevo.'}</p><div class="seg mb">${[4,6].map(n=>`<button class="${LK.len===n?'on':''}" onclick="LK.len=${n};render()">${n} ${en?'digits':'dígitos'}</button>`).join('')}</div><button class="btn full" onclick="lkActivar()">${en?'Turn on lock':'Activar bloqueo'}</button>`}</div>`}
+function lkActivar(){lkSave(null);lkOpen('alta1',async ok=>{if(!ok){render();return}const c=lkCfg();
+  if(await bioDisp()){if(await ask(EN()?'Also unlock with your fingerprint or face? It is also the way to recover a forgotten PIN.':'¿Desbloquear también con tu huella o rostro? Es además la forma de recuperar el PIN si lo olvidás.',EN()?'Activate':'Activar')){try{c.bio=await bioRegistrar();lkSave(c);toast(EN()?'Fingerprint/face activated':'Huella/rostro activada')}catch(e){toast(EN()?'Could not activate fingerprint/face':'No se pudo activar la huella/rostro')}}}
+  else toast(EN()?'This phone has no fingerprint/face for the app: a forgotten PIN cannot be recovered':'Este teléfono no ofrece huella/rostro a la app: un PIN olvidado no se podrá recuperar');
+  toast(EN()?'Lock on':'Bloqueo activado');render()})}
+function lkVerif(cb){const c=lkCfg();LK.len=c.len||4;lkOpen('verif',ok=>{if(ok)cb()});if(c.bio)setTimeout(()=>lkBio(true),400)}
+function lkCambiar(){lkVerif(()=>{const c=lkCfg();LK.len=c.len||4;lkOpen('nuevo1',ok=>{if(ok)toast(EN()?'PIN changed':'PIN cambiado');render()})})}
+function lkDesactivar(){lkVerif(()=>{lkSave(null);toast(EN()?'Lock off':'Bloqueo desactivado');render()})}
+function lkSetMin(v){const c=lkCfg();c.min=v;lkSave(c);render()}
+async function lkBioOn(){if(!await bioDisp())return toast(EN()?'This phone does not offer fingerprint/face to the app':'Este teléfono no ofrece huella/rostro a la app');const c=lkCfg();try{c.bio=await bioRegistrar();lkSave(c);toast(EN()?'Fingerprint/face activated':'Huella/rostro activada')}catch(e){toast(EN()?'Could not activate':'No se pudo activar')}render()}
+function lkBioOff(){lkVerif(()=>{const c=lkCfg();delete c.bio;lkSave(c);render()})}
+
 /* ============ Inicio ============ */
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude|claudeusercontent/.test(location.hostname)){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(S.cfg.theme==='auto'){applyTheme();render()}});
 window.addEventListener('popstate',()=>{if($('#sheetBg').classList.contains('on'))closeSheet();else if(HIST.length)back()});
 generarAuto();
 render();
+lkInit();
 cloudInit();
 (function(){const q=new URLSearchParams(location.search);const a=q.get('a');if(q.get('share')||a){try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
   if(q.get('share'))setTimeout(recibirCompartido,500);else if(a==='gasto')setTimeout(()=>openMov(),400);else if(a==='bandeja')setTimeout(openBandeja,400)})();

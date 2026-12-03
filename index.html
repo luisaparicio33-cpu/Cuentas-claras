@@ -650,9 +650,18 @@ function saldos(hasta){
   b._usd=bu;return b;
 }
 const ajeno=m=>{if(!m||m.tipo!=='gasto')return false;const t=met(m.metodo);return esAdic(t)&&!t.compartida.devuelvo};
+/* v6.2 · Apertura patrimonial: lo fechado antes del inicio cuenta en lo financiero y patrimonial, no en lo económico */
+let _FI={k:'',v:''};
+function fIniAuto(){const k=S.movs.length+'|'+S.metodos.length;if(_FI.k===k)return _FI.v;let f='';const nc=id=>{const m=met(id);return!!m&&m.tipo!=='credito'};
+  S.movs.forEach(m=>{if(m.ancla||!m.fecha||String(m.id).startsWith('sh_'))return;const ok=m.tipo==='gasto'?nc(m.metodo):m.tipo==='ingreso'?nc(m.destino):(nc(m.origen)||nc(m.destino));if(ok&&(!f||m.fecha<f))f=m.fecha});
+  _FI={k,v:f||today()};return _FI.v}
+function fIni(){return S.cfg.fIni||fIniAuto()}
+const apert=m=>!!m&&!!m.fecha&&m.fecha<fIni();
+const ymIni=()=>fIni().slice(0,7);
+const mesParcial=()=>fIni().slice(8)!=='01';
 const movsMesAll=(ym)=>S.movs.filter(m=>!m.ancla&&m.fecha.slice(0,7)===ym);
-const movsMes=(ym)=>movsMesAll(ym).filter(m=>!ajeno(m));
-const ajenosPer=yms=>yms.flatMap(y=>movsMesAll(y).filter(ajeno));
+const movsMes=(ym)=>movsMesAll(ym).filter(m=>!ajeno(m)&&!apert(m));
+const ajenosPer=yms=>yms.flatMap(y=>movsMesAll(y).filter(m=>ajeno(m)&&!apert(m)));
 function topeAdicional(){const m=S.metodos.find(x=>esAdic(x)&&x.compartida.estado!=='revocado');if(!m)return null;const ym=today().slice(0,7);
   const u=movsMesAll(ym).filter(x=>x.tipo==='gasto'&&x.metodo===m.id).reduce((a,x)=>a+ars(x),0);return{m,u,tope:+m.compartida.tope||0,tit:m.compartida.titular||'el titular'}}
 function consumoVinc(L){const ym=today().slice(0,7);return movsMesAll(ym).filter(x=>x.tipo==='gasto'&&x.metodo===L.metodo&&x.plastico===L.nombre).reduce((a,x)=>a+ars(x),0)}
@@ -958,11 +967,27 @@ function balance(){const s=saldos();const v=m=>conv(s[m.id]||0,m.moneda||M1(),M1
   const tjNC=Math.max(0,C.T-tjC);const AC=disp,ANC=I,PC=desc+tjC+C.V,PNC=tjNC+C.P;
   return{liq,disp,desc,caja:disp-desc,inv,I,C,VB,ven,tjC,tjNC,AC,ANC,PC,PNC,A:AC+ANC,P:PC+PNC,PN:AC+ANC-PC-PNC}}
 function liqHasta(f){const s=saldos(f);return S.metodos.filter(LIQ).reduce((a,m)=>a+conv(s[m.id]||0,m.moneda||M1(),M1()),0)}
-function evolPN(n){const hoy=today(),p=primerYm();const ms=Array.from({length:n||6},(_,i)=>ymAdd(hoy.slice(0,7),i-(n||6)+1)).filter(m=>m>=p);
+function evolPN(n){const hoy=today(),p=ymIni();const ms=Array.from({length:n||6},(_,i)=>ymAdd(hoy.slice(0,7),i-(n||6)+1)).filter(m=>m>=p);
   return ms.map(ym=>{const[y,mm]=ym.split('-').map(Number);let f=ymd(mkDate(y,mm-1,daysIn(y,mm-1)));if(f>hoy)f=hoy;const s=saldos(f);
-    const liq=S.metodos.filter(LIQ).reduce((a,m)=>a+conv(s[m.id]||0,m.moneda||M1(),M1()),0);const inv=S.metodos.filter(m=>m.tipo==='inversion').reduce((a,m)=>a+conv(valorInv(m,f),m.moneda||M1(),M1()),0);
+    const liq=S.metodos.filter(LIQ).reduce((a,m)=>a+conv(s[m.id]||0,m.moneda||M1(),M1()),0);const inv=S.metodos.filter(m=>m.tipo==='inversion').reduce((a,m)=>a+conv(m.valorFecha&&f<m.valorFecha?valorInvAp(m,f):valorInv(m,f),m.moneda||M1(),M1()),0);
     const tj=S.metodos.filter(m=>m.tipo==='credito'&&!esAdic(m)).reduce((a,m)=>a+(s[m.id]||0)+conv((s._usd||{})[m.id]||0,M2()||M1(),M1()),0);return{ym,f,liq,pn:liq+inv-tj}})}
-function ymsAnio(){const y=ymHoy(),p=primerYm(),a=y.slice(0,4)+'-01';const ini=p>a?p:a;const out=[];let m=ini;while(m<=y){out.push(m);m=ymAdd(m,1)}return out}
+function diaAntes(f){const[y,m,d]=f.split('-').map(Number);return ymd(new Date(y,m-1,d-1))}
+function valorInvAp(m,f){const s=saldos(f);const b=s[m.id]||0;if(m.valor===undefined||m.valor===null||m.valor===''||!m.valorFecha)return b;const s0=saldos(m.valorFecha);return +m.valor+(b-(s0[m.id]||0))}
+function pnAl(f,ap){const s=saldos(f);const liq=S.metodos.filter(LIQ).reduce((a,m)=>a+conv(s[m.id]||0,m.moneda||M1(),M1()),0);
+  const inv=S.metodos.filter(m=>m.tipo==='inversion').reduce((a,m)=>a+conv(ap?valorInvAp(m,f):valorInv(m,f),m.moneda||M1(),M1()),0);
+  const tj=S.metodos.filter(m=>m.tipo==='credito'&&!esAdic(m)).reduce((a,m)=>a+(s[m.id]||0)+conv((s._usd||{})[m.id]||0,M2()||M1(),M1()),0);return{f,liq,inv,tj,pn:liq+inv-tj}}
+function apertura(){const fi=fIni(),f0=diaAntes(fi),hoy=today();const A=pnAl(f0,true),H=pnAl(hoy,false);let R=0;
+  S.movs.forEach(m=>{if(m.ancla||!m.fecha||m.fecha<fi||m.fecha>hoy||ajeno(m))return;if(m.tipo==='gasto')R-=ars(m);else if(m.tipo==='ingreso')R+=ars(m)});
+  const sA=saldos(f0),sH=saldos(hoy);let rev=0;S.metodos.filter(m=>m.tipo==='inversion').forEach(m=>{rev+=conv(valorInv(m,hoy)-valorInvAp(m,f0)-((sH[m.id]||0)-(sA[m.id]||0)),m.moneda||M1(),M1())});
+  return{fi,f0,A,H,R,rev,dif:H.pn-A.pn-R-rev}}
+function setFIni(v){const old=fIni(),en=EN();if(!v||!/^\d{4}-\d{2}-\d{2}$/.test(v)||v>today()){toast(en?'Enter a valid date, not in the future':'Ingresá una fecha válida, no futura');return render()}if(v===old)return;
+  const lim=v<old?v:old;const pag=S.metodos.some(m=>(m.cierres||[]).some(c=>c.pag&&c.cierre>=lim));
+  const go=()=>{S.cfg.fIni=v;save();render();toast(en?'Start date changed: results recalculated':'Fecha de inicio cambiada: resultados recalculados')};
+  render();if(pag)pedirDesbloqueo(en?'There are paid card statements after this date. Changing the start date recalculates results and savings.':'Hay resúmenes de tarjeta pagados posteriores. Cambiar la fecha de inicio recalcula resultados y ahorro.',go);else go()}
+function cardInicio(){const en=EN(),fi=fIni();return`<div class="card"><h2 data-h="apertura">📅 ${en?'Start of records':'Inicio de registros'}${hi('apertura')}</h2>
+  <label class="f"><span>${en?'Start date':'Fecha de inicio'}</span><input class="in" type="date" value="${fi}" max="${today()}" onchange="setFIni(this.value)"></label>
+  <p class="small" style="margin:0">${en?'Anything dated before this (earlier installments, previous card purchases) counts for due dates, debt and net worth, but not for results or savings.':'Lo fechado antes de esta fecha (cuotas anteriores, consumos de tarjeta previos) cuenta para vencimientos, deuda y patrimonio, pero no para resultados ni ahorro.'}${mesParcial()?' '+(en?`The first month (${mlab(ymIni())}) is partial: it stays out of the indicators, which start in ${mlab(primerYm())}.`:`El primer mes (${mlab(ymIni())}) es parcial: queda fuera de los indicadores, que arrancan en ${mlab(primerYm())}.`):''}</p></div>`}
+function ymsAnio(){const y=ymHoy(),p=ymIni(),a=y.slice(0,4)+'-01';const ini=p>a?p:a;const out=[];let m=ini;while(m<=y){out.push(m);m=ymAdd(m,1)}return out}
 function resGrupos(yms){const FIN=new Set(['banco','imp','prest',...catComis()]);const G={ing:{},fij:{},var:{},fin:{},I:0,F:0,Vr:0,Fi:0};
   yms.forEach(ym=>movsMes(ym).forEach(m=>{if(m.est)return;const v=ars(m),c=m.cat||'';if(m.tipo==='ingreso'){G.I+=v;G.ing[c]=(G.ing[c]||0)+v}
     else if(m.tipo==='gasto'){if(FIN.has(c)){G.Fi+=v;G.fin[c]=(G.fin[c]||0)+v}else if(m.fijo){G.F+=v;G.fij[c]=(G.fij[c]||0)+v}else{G.Vr+=v;G.var[c]=(G.var[c]||0)+v}}}));
@@ -988,6 +1013,13 @@ function vEPat(){const B=balance(),EV=evolPN(6),en=EN();
   h+=`<div class="lbl">${en?'Non-current assets':'Activo no corriente'} · <span class="amt">${fmt(B.ANC)}</span></div><div class="card"><div class="list">${B.inv.map(x=>filaE('📈 '+esc(x.m.nombre),fmt(x.v),'',`openMetodo('${x.m.id}')`,x.m.valorFecha?(en?'value of ':'valor al ')+fdia(x.m.valorFecha):(en?'no value loaded':'sin valor cargado'))).join('')}<div class="it" onclick="nuevaInv()"><div class="tx"><div class="t1">＋ ${en?'Add investment':'Agregar inversión'}</div><div class="t2">${en?'Portfolio, fixed-term, crypto… with a manual value':'Cartera, plazo fijo, cripto… con valor manual'}</div></div></div></div></div>`;
   h+=`<div class="lbl">${en?'Current liabilities':'Pasivo corriente'} · <span class="amt">${fmt(B.PC)}</span></div><div class="card"><div class="list">${B.liq.filter(x=>x.v<-0.5).map(x=>filaE('🏦 '+esc(x.m.nombre),'− '+fmt(-x.v),'neg',`openMetodo('${x.m.id}')`,en?'overdraft':'descubierto')).join('')}${filaE('💳 '+(en?'Cards · due in 30 days':'Tarjetas · vence en 30 días'),'− '+fmt(B.tjC),B.tjC>0.5?'neg':'',"go('ectas')")}${B.C.V>0.5?filaE('🔴 '+(en?'Overdue':'Deudas vencidas'),'− '+fmt(B.C.V),'neg',"go('dven')"):''}</div></div>`;
   h+=`<div class="lbl">${en?'Non-current liabilities':'Pasivo no corriente'} · <span class="amt">${fmt(B.PNC)}</span></div><div class="card"><div class="list">${filaE('💳 '+(en?'Future card installments':'Cuotas futuras de tarjetas'),'− '+fmt(B.tjNC),B.tjNC>0.5?'neg':'',"go('ectas')")}${B.C.P>0.5?filaE('🏛️ '+(en?'Loans (principal)':'Préstamos (capital pendiente)'),'− '+fmt(B.C.P),'neg',"go('ectas')"):''}</div></div>`;
+  {const AP=apertura();const sg=v=>(v>0.5?'+ ':v<-0.5?'− ':'')+fmt(Math.abs(v));const tol=Math.max(1,Math.abs(AP.H.pn)*0.001);
+   h+=`<div class="lbl" data-h="apertura">${en?'Since the opening':'Desde la apertura'} · ${fdia(AP.fi)} ${AP.fi.slice(0,4)}${hi('apertura')}</div><div class="card"><div class="list">
+   ${filaE(en?'Opening net worth':'Patrimonio de apertura',fmt(AP.A.pn),AP.A.pn<0?'neg':'',"go('ajustes')",(en?'cash ':'caja ')+fmtC(AP.A.liq)+(AP.A.inv>0.5?(en?' · investments ':' · inversiones ')+fmtC(AP.A.inv):'')+(en?' · cards −':' · tarjetas −')+fmtC(AP.A.tj))}
+   ${filaE(en?'Accumulated result':'Resultado acumulado',sg(AP.R),AP.R>=0?'pos':'neg',"ERP='a';go('eres')",en?'income − expenses since the start':'ingresos − gastos desde el inicio')}
+   ${Math.abs(AP.rev)>0.5?filaE(en?'Investment revaluation':'Revalúo de inversiones',sg(AP.rev),AP.rev>=0?'pos':'neg','',en?'value updates you loaded':'cambios de valor que cargaste'):''}
+   ${Math.abs(AP.dif)>tol?filaE(en?'Unexplained difference':'Diferencia sin explicar',sg(AP.dif),'neg','',en?'accounts added later with an opening balance, balance adjustments or missing data':'cuentas agregadas después con saldo inicial, ajustes de saldo o datos que faltan'):''}
+   ${filaE('<b>'+(en?'Net worth today':'Patrimonio neto hoy')+'</b>','<b>'+fmt(AP.H.pn)+'</b>',AP.H.pn<0?'neg':'','',en?'cash + investments − cards':'caja + inversiones − tarjetas')}</div></div>`}
   if(EV.length>1)h+=`<div class="card">${barsPN(EV.map(e=>mlab(e.ym)),EV.map(e=>e.pn),en?'Evolution (cash + investments − cards)':'Evolución (caja + inversiones − tarjetas)')}</div>`;
   h+=`<div class="small mb">${M2()?(en?`${M2()} converted at ${fmt(tc())}. `:`${M2()} convertidos a ${fmt(tc())}. `):''}${en?'Investments use the value you load; update it often.':'Las inversiones usan el valor que cargaste: actualizalo seguido.'}</div></div>`;return h}
 function vERes(){const en=EN();const ym=ymHoy();const yms=ERP==='m'?[ym]:ERP==='p'?[ymAdd(ym,-1)]:ymsAnio();const G=resGrupos(yms);const ttl=ERP==='a'?(en?'Year ':'Año ')+ym.slice(0,4):MESL[+yms[0].slice(5)-1];
@@ -1102,7 +1134,7 @@ async function delIng(){if(!await ask('¿Eliminar este ingreso proyectado? Los c
 const LIQ=m=>m.tipo==='cuenta'||m.tipo==='billetera'||m.tipo==='efectivo';
 function liquidezHoy(){const s=saldos();return S.metodos.filter(LIQ).reduce((a,m)=>a+conv(s[m.id]||0,m.moneda||M1(),M1()),0)}
 const esCorriente=x=>x.tipo==='gasto'&&!x.ancla&&!x.fijo&&!x.prest&&x.cat!=='prest'&&!((+x.cuotas||1)>1);
-function corrienteAuto(){const ym0=today().slice(0,7);let t=0,k=0;for(let i=1;i<=3;i++){const ym=ymAdd(ym0,-i);const g=S.movs.filter(x=>esCorriente(x)&&x.fecha.slice(0,7)===ym).reduce((a,x)=>a+ars(x),0);if(g>0){t+=g;k++}}return k?t/k:0}
+function corrienteAuto(){const ym0=today().slice(0,7);let t=0,k=0;for(let i=1;i<=3;i++){const ym=ymAdd(ym0,-i);if(ym<primerYm())continue;const g=S.movs.filter(x=>esCorriente(x)&&!apert(x)&&x.fecha.slice(0,7)===ym).reduce((a,x)=>a+ars(x),0);if(g>0){t+=g;k++}}return k?t/k:0}
 function corrienteMes(){return S.cfg.corriente!==undefined&&S.cfg.corriente!==null&&S.cfg.corriente!==''?+S.cfg.corriente:corrienteAuto()}
 function cashflow(n){const hoy=today(),ym0=hoy.slice(0,7);const C=corrienteMes();const inf=(+S.cfg.infl||0)/100;const out=[];let saldo=liquidezHoy();
   for(let k=0;k<n;k++){const ym=ymAdd(ym0,k);const fx=Math.pow(1+inf,k);const r={ym,ing:0,tarj:0,prest:0,fijos:0,corr:0,det:{ing:[],tarj:[],prest:[],fijos:[]}};
@@ -1180,7 +1212,7 @@ function agendaMes(ym){const hoy=today();const items=[];const est=(pagado,fecha)
   const total=items.reduce((a,i)=>a+i.monto,0),pag=items.reduce((a,i)=>a+(i.estado==='pagado'?i.monto:(i.pagadoMonto||0)),0);
   return{items,enTarjeta,total,pag,pend:Math.max(0,total-pag),pagados:items.filter(i=>i.estado==='pagado').length};
 }
-function deudaAcum(ym){const ini=[S.movs.reduce((a,m)=>!m.ancla&&(!a||m.fecha<a)?m.fecha:a,''),...S.fijos.map(f=>f.adeudadoDesde?f.adeudadoDesde+'-01':(f.creadoF||'')),...S.prestamos.map(p=>p.creadoF||'')].filter(Boolean).sort()[0];
+function deudaAcum(ym){const ini=[fIni(),...S.fijos.map(f=>f.adeudadoDesde?f.adeudadoDesde+'-01':(f.creadoF||'')),...S.prestamos.map(p=>p.creadoF||'')].filter(Boolean).sort()[0];
   const f0=ini?ini.slice(0,7):ym;let atras=0;const venc=[];
   for(let k=12;k>=1;k--){const m=ymAdd(ym,-k);if(m<f0)continue;agendaMes(m).items.forEach(i=>{if(i.estado==='pagado')return;const v=Math.max(0,i.monto-(i.pagadoMonto||0));if(v>0.5){atras+=v;venc.push(Object.assign({},i,{mes:m,resta:v}))}})}
   const ag=agendaMes(ym);return{atras,mes:ag.pend,total:atras+ag.pend,venc,ag}}
@@ -1298,7 +1330,7 @@ function vMovs(){
   <div class="hscroll mb"><button class="pill ${!FIL.met?'on':''}" onclick="FIL.met='';render()">Todas las vías</button>${S.metodos.map(m=>`<button class="pill ${FIL.met===m.id?'on':''}" onclick="FIL.met='${m.id}';render()">${icoMet(m)} ${esc(m.nombre)}</button>`).join('')}</div>`;
   if(!ms.length)return h+`<div class="card empty"><div class="e">📭</div>No hay movimientos con ese filtro en ${MESL[+MES_ACT.slice(5)-1]}.</div>`;
   const tot=ms.reduce((a,m)=>a+(m.tipo==='gasto'?-ars(m):m.tipo==='ingreso'?ars(m):0),0);
-  h+=`<div class="small mb">${ms.length} movimientos · neto ${fmt(tot)}</div><div class="card list" style="padding-top:2px">`;
+  const nAp=ms.filter(apert).length;h+=`<div class="small mb">${ms.length} movimientos · neto ${fmt(tot)}</div>${nAp?`<div class="small mb">${nAp} ${EN()?'dated before the start ('+fdia(fIni())+'): they count for debt and net worth, not for results.':'anteriores al inicio ('+fdia(fIni())+'): cuentan para deuda y patrimonio, no para resultados.'}</div>`:''}<div class="card list" style="padding-top:2px">`;
   let last='';ms.forEach(m=>{if(m.fecha!==last){last=m.fecha;const d=parseYmd(m.fecha);h+=`<div class="day">${d.toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'})}</div>`}h+=itemMov(m)});
   return h+`</div><div class="row mb"><button class="btn sec sm" onclick="exportCSV()">⬇️ Exportar CSV</button></div>`;
 }
@@ -1728,7 +1760,7 @@ function regDesdeLinea(rid,i){const r=S.resumenes.find(x=>x.id===rid);const l=r.
 /* ===== v5.0 · Análisis ===== */
 let CFR=6;
 const ymHoy=()=>today().slice(0,7);
-function primerYm(){let m=null;S.movs.forEach(x=>{if(x.est||x.ancla||!x.fecha)return;const y=x.fecha.slice(0,7);if(!m||y<m)m=y});return m||ymHoy()}
+function primerYm(){return mesParcial()?ymAdd(ymIni(),1):ymIni()}
 function cerrados(n){const y=ymHoy(),p=primerYm();return Array.from({length:n},(_,i)=>ymAdd(y,i-n)).filter(m=>m>=p)}
 const mlab=ym=>MES[+ym.slice(5)-1]+(ym.slice(5)==='01'?' '+ym.slice(2,4):'');
 function totR(ym){let g=0,i=0;movsMes(ym).forEach(m=>{if(m.est)return;if(m.tipo==='gasto')g+=ars(m);else if(m.tipo==='ingreso')i+=ars(m)});return{g,i,a:i-g}}
@@ -1757,8 +1789,8 @@ function liqDelta(mv){const L=x=>x&&LIQ(x);const cuentaDe=m=>m&&m.tipo==='debito
   if(mv.tipo==='ingreso'){const d=cuentaDe(met(mv.destino));return L(d)?{k:'ing',v}:null}
   if(mv.tipo==='transf'){const o=met(mv.origen),d=met(mv.destino);const lo=L(cuentaDe(o)),ld=L(cuentaDe(d));if(lo&&ld)return null;
     if(lo&&d&&d.tipo==='credito')return{k:'tarj',v:-v};if(lo)return{k:'otr',v:-v};if(ld)return{k:'otr',v};}return null}
-function cashReal(n){const hoy=today(),y=hoy.slice(0,7);let p0=null;S.movs.forEach(x=>{if(x.est||!x.fecha||x.fecha>today())return;if(!liqDelta(x))return;const q=x.fecha.slice(0,7);if(!p0||q<p0)p0=q});p0=p0||y;let ms=Array.from({length:n},(_,i)=>ymAdd(y,i-n+1)).filter(m=>m>=p0);if(!ms.length)ms=[y];const R={};ms.forEach(ym=>R[ym]={ym,ing:0,gas:0,tarj:0,otr:0});let fut=0;
-  S.movs.forEach(mv=>{const d=liqDelta(mv);if(!d)return;if(mv.fecha>hoy){fut+=d.v;return}const r=R[mv.fecha.slice(0,7)];if(r)r[d.k]+=d.v;else if(mv.fecha.slice(0,7)>y)fut+=d.v});
+function cashReal(n){const hoy=today(),y=hoy.slice(0,7);let p0=null;S.movs.forEach(x=>{if(x.est||!x.fecha||x.fecha>today()||apert(x))return;if(!liqDelta(x))return;const q=x.fecha.slice(0,7);if(!p0||q<p0)p0=q});p0=p0||y;let ms=Array.from({length:n},(_,i)=>ymAdd(y,i-n+1)).filter(m=>m>=p0);if(!ms.length)ms=[y];const R={};ms.forEach(ym=>R[ym]={ym,ing:0,gas:0,tarj:0,otr:0});let fut=0;
+  S.movs.forEach(mv=>{if(apert(mv))return;const d=liqDelta(mv);if(!d)return;if(mv.fecha>hoy){fut+=d.v;return}const r=R[mv.fecha.slice(0,7)];if(r)r[d.k]+=d.v;else if(mv.fecha.slice(0,7)>y)fut+=d.v});
   let fin=liquidezHoy()-fut;const out=ms.map(ym=>R[ym]);for(let k=out.length-1;k>=0;k--){const r=out[k];r.neto=r.ing+r.gas+r.tarj+r.otr;r.fin=fin;r.ini=fin-r.neto;fin=r.ini}
   return out}
 /* --- d) recomendaciones --- */
@@ -1906,6 +1938,7 @@ function vAjustes(){
    <label class="f"><span>Formato de fecha en resúmenes importados</span><div class="seg"><button class="${fechaFmt()==='dmy'?'on':''}" onclick="S.cfg.fechaFmt='dmy';save();render()">DD/MM/AAAA</button><button class="${fechaFmt()==='mdy'?'on':''}" onclick="S.cfg.fechaFmt='mdy';save();render()">MM/DD/AAAA</button></div></label>
    <label class="f"><span>Tope "gasto hormiga"</span><input class="in" inputmode="decimal" value="${S.cfg.hormiga}" onchange="S.cfg.hormiga=numIn(this.value)||5000;save()"></label>
    <label class="f"><span>Tema</span><div class="seg">${[['auto','Automático'],['light','Claro'],['dark','Oscuro']].map(([k,l])=>`<button class="${S.cfg.theme===k?'on':''}" onclick="S.cfg.theme='${k}';save();applyTheme();render()">${l}</button>`).join('')}</div></label></div>
+  ${cardInicio()}
   ${lkCard()}
   <div class="card"><h2 data-h="respaldo">💾 Respaldo${hi('respaldo')}</h2><p class="small" style="margin-top:0">Los datos se guardan sólo en este teléfono. Exportá un respaldo seguido (y antes de cambiar de celular).</p>
    <div class="two"><button class="btn sec" onclick="exportJSON()">⬇️ Exportar</button><label class="btn sec" style="text-align:center">⬆️ Importar<input type="file" accept=".json" hidden onchange="importJSON(this.files[0])"></label></div>
@@ -1916,7 +1949,7 @@ function vAjustes(){
   <div class="card"><h2 data-h="compartidas">☁️ Tarjetas compartidas${hi('compartidas')}</h2><p class="small" style="margin-top:0">Para titulares con adicionales: los gastos del adicional te llegan al instante, con aviso en el teléfono.</p>
    <button class="btn full" onclick="openCuenta()">${cloudOK()?(CL().nombre?'☁️ Mi cuenta compartida':'Crear cuenta / ingresar'):'Configurar'}</button></div>
   <div class="card"><h2>❓ Ayuda</h2><p class="small" style="margin-top:0">Tutorial, guía de cada pantalla y glosario de palabras financieras.</p><button class="btn full" onclick="openAyuda()">Abrir ayuda</button></div>
-  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v6.1.1 · ${S.movs.length} movimientos</div>`;
+  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v6.2.0 · ${S.movs.length} movimientos</div>`;
   return h;
 }
 let MF=null;
@@ -2350,7 +2383,7 @@ function openSetup(step){const en=SU.lang==='en';const T=(a,b)=>en?b:a;let h=`<d
     <label class="f"><span>1 ${SU.mon2} = ? ${SU.mon1}</span><input class="in amount" id="suTc" inputmode="decimal" placeholder="≈ ${String(tcSug(SU.mon1,SU.mon2)).replace('.',en?'.':',')}" value="${SU.tc}"></label>
     <div class="actions"><button class="btn ghost" onclick="openSetup(2)">‹ ${T('Atrás','Back')}</button><button class="btn" onclick="SU.tc=numIn($('#suTc').value)||tcSug(SU.mon1,SU.mon2);if(!(SU.tc>0))return toast('${T('Ingresá el tipo de cambio','Enter the exchange rate')}');finSetup()">${T('Listo','Done')}</button></div>`;
   $('#sheet').innerHTML='<div data-notr>'+h+dots+'</div>';openSheet();$('#sheetBg').onclick=null}
-function finSetup(){const keep={theme:S.cfg.theme};S=defaults(SU.lang,SU.mon1||'ARS',SU.mon2);Object.assign(S.cfg,keep,{tc:+SU.tc||1,setup:1,bienvenida:1});save();applyLang();
+function finSetup(){const keep={theme:S.cfg.theme};S=defaults(SU.lang,SU.mon1||'ARS',SU.mon2);Object.assign(S.cfg,keep,{tc:+SU.tc||1,setup:1,bienvenida:1,fIni:today()});save();applyLang();
   $('#sheetBg').onclick=function(e){if(e.target===this)closeSheet()};render();
   const en=EN();$('#sheet').innerHTML=`<div class="grab"></div><div class="slide"><svg class="splash-logo" viewBox="0 -320 800 325" aria-hidden="true"><path d="M0,0 L50,0 Q200,0 310,-102 L540,-315 L490,-315 Q340,-315 230,-213 Z" fill="var(--ink)"/><path transform="translate(258,0)" d="M0,0 L50,0 Q200,0 310,-102 L540,-315 L490,-315 Q340,-315 230,-213 Z" fill="#7439B8"/></svg><h4>${en?'Welcome to Antiva!':'¡Bienvenido a Antiva!'}</h4><p class="slogan">${SLOGAN()}</p><p style="text-align:center">${en?'Your money, organized — no finance degree needed.<br>Want to see how it works? It takes 2 minutes.':'Tu plata ordenada, sin saber de finanzas.<br>¿Querés ver cómo funciona? Son 2 minutos.'}</p></div><div class="actions" style="flex-direction:column"><button class="btn" onclick="openTutorial(0)">📘 ${en?'Watch the tutorial':'Ver el tutorial'}</button><button class="btn sec" onclick="closeSheet();demo()">👀 ${en?'Try it with sample data':'Probar con datos de ejemplo'}</button><button class="btn ghost" onclick="closeSheet()">${en?'Start right away':'Empezar directamente'}</button></div>`;openSheet()}
 
@@ -2368,6 +2401,7 @@ const HELP={
  eRes:['📗 Estado de resultados','Ingresos menos gastos del mes, del mes anterior o del año, separados en fijos, variables y financieros e impuestos.<br><br>Usa el criterio <b>devengado</b>: una compra en cuotas cuenta entera el mes que compraste. El pago de las cuotas se ve en la situación financiera.'],
  eFin:['💧 Situación financiera','Si te alcanza la plata en los próximos <b>30, 60 y 90 días</b>: caja de hoy + cobros esperados − vencimientos.<br><br>• <b>Liquidez a 30 días</b>: cuántas veces tu caja cubre lo que vence. Menos de ×1 = no alcanza sin los cobros.<br>• <b>Meses de cobertura</b>: cuántos meses de gasto habitual cubre tu caja.<br>• <b>Financiado en cuotas</b>: lo que ya debés en resúmenes futuros.'],
  invs:['📈 Inversiones','Cartera de acciones o bonos, plazo fijo, fondos, cripto. Se cargan como una cuenta de tipo <b>Inversión</b> con su <b>valor actual</b>, que actualizás cuando quieras. Las transferencias hacia o desde la inversión se suman o restan hasta el próximo valor. No cuentan como plata disponible: van al activo no corriente.'],
+ apertura:['📅 Inicio de registros','La app parte de tu situación de hoy, no de tu historia. La <b>fecha de inicio</b> separa las dos cosas:<br><br>• <b>Antes del inicio</b> (cuotas que venías pagando, consumos de tarjeta previos): cuentan para <b>vencimientos, deuda y patrimonio</b>, pero <b>no</b> para resultados, ahorro ni recomendaciones, porque ese gasto ocurrió antes de que registraras tus ingresos.<br>• <b>Desde el inicio</b>: cuenta todo.<br><br>Si el inicio no es el día 1, ese primer mes es <b>parcial</b> y queda fuera de los indicadores (ahorro %, promedios).<br><br><b>Desde la apertura</b>, en Patrimonial, controla que patrimonio de apertura + resultado + revalúo = patrimonio de hoy. Si aparece una diferencia, falta cargar algo.<br><br>Si ya hay resúmenes pagados posteriores, cambiar la fecha pide tu PIN.'],
  bloqueo:['🔒 Bloqueo de la app','Pide un <b>PIN</b> o tu <b>huella/rostro</b> al abrir Antiva y al volver después del tiempo que elijas. Al pasar a segundo plano la pantalla se tapa, así tus números no se ven en "apps recientes".<br><br>Si olvidás el PIN, tocá <b>Olvidé mi PIN</b>: te verificás con huella o rostro y elegís uno nuevo. <b>Sin huella o rostro configurado no hay forma de recuperarlo.</b><br><br>El bloqueo es de este teléfono: no viaja en los respaldos.'],
  venc:['🗓️ Vencimientos del mes','Todo lo que vence este mes, ordenado por fecha. Cada renglón dice si está <b>pagado</b>, <b>parcial</b> (pagaste una parte), <b>pendiente</b> o <b>vencido</b>.<br><br>¿Te olvidaste de cargar algo que debías en un mes anterior? Andá a ese mes con las flechas ‹ › y tocá <b>+ Impago</b>.<br><br>Cuando pagás algo, tocá <b>Registrar</b> (o <b>Pagar</b> en tarjetas): la app lo anota y lo marca como pagado.'],
  cobros:['💰 Cobros esperados','La plata que esperás <b>recibir</b> este mes: sueldo, aguinaldo, alquileres, etc.<br><br>Cuando te acrediten, tocá <b>Registrar cobro</b> y poné el importe real. Así el cashflow sabe que ya entró.'],
@@ -2446,6 +2480,7 @@ const HELP_EN={
  eRes:['📗 Income statement','Income minus expenses for this month, last month or the year, split into fixed, variable and financial costs and taxes.<br><br>It uses the <b>accrual</b> basis: an installment purchase counts in full in the month you bought it. Paying the installments shows in Liquidity.'],
  eFin:['💧 Liquidity','Whether your money is enough over the next <b>30, 60 and 90 days</b>: today\'s cash + expected income − payments due.<br><br>• <b>Liquidity at 30 days</b>: how many times your cash covers what is due. Below ×1 = not enough without the income.<br>• <b>Months of coverage</b>: how many months of usual spending your cash covers.<br>• <b>Financed in installments</b>: what you already owe in future statements.'],
  invs:['📈 Investments','Stocks or bonds portfolio, fixed-term deposits, funds, crypto. Add them as an <b>Investment</b> account with its <b>current value</b>, which you update whenever you want. Transfers to or from it add or subtract until the next value. They are not available cash: they go to non-current assets.'],
+ apertura:['📅 Start of records','The app starts from where you are today, not from your history. The <b>start date</b> separates both:<br><br>• <b>Before the start</b> (installments you were already paying, earlier card purchases): they count for <b>due dates, debt and net worth</b>, but <b>not</b> for results, savings or recommendations, because that spending happened before you recorded your income.<br>• <b>From the start</b>: everything counts.<br><br>If the start is not the 1st, that first month is <b>partial</b> and stays out of the indicators (savings %, averages).<br><br><b>Since the opening</b>, in Balance sheet, checks that opening net worth + result + revaluation = net worth today. If a difference shows up, something is missing.<br><br>If there are paid statements after it, changing the date asks for your PIN.'],
  bloqueo:['🔒 App lock','Asks for a <b>PIN</b> or your <b>fingerprint/face</b> when opening Antiva and when you come back after the time you choose. When the app goes to the background the screen is covered, so your numbers don\'t show in "recent apps".<br><br>If you forget the PIN, tap <b>Forgot my PIN</b>: verify with fingerprint or face and choose a new one. <b>Without fingerprint or face set up there is no way to recover it.</b><br><br>The lock belongs to this phone: it is not included in backups.'],
  venc:['🗓️ Due this month','Everything due this month, by date. Each row shows if it\'s <b>paid</b>, <b>partial</b> (you paid part), <b>pending</b> or <b>overdue</b>.<br><br>Forgot to record something you owed in a previous month? Go to that month with the ‹ › arrows and tap <b>+ Unpaid</b>.<br><br>When you pay, tap <b>Record</b> (or <b>Pay</b> for cards): the app records it and marks it paid.'],
  cobros:['💰 Expected income','Money you expect to <b>receive</b> this month: salary, bonuses, rent, etc.<br><br>When it arrives, tap <b>Record income</b> and enter the actual amount, so the cash flow knows it came in.'],
@@ -2973,7 +3008,7 @@ cloudInit();
 (function(){const q=new URLSearchParams(location.search);const a=q.get('a');if(q.get('share')||a){try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
   if(q.get('share'))setTimeout(recibirCompartido,500);else if(a==='gasto')setTimeout(()=>openMov(),400);else if(a==='bandeja')setTimeout(openBandeja,400)})();
 trInit();
-if(!S.cfg.setup){setTimeout(()=>openSetup(0),250)}
+if(!S.cfg.setup){setTimeout(()=>openSetup(0),250)}else if(!S.cfg.fIni){S.cfg.fIni=fIniAuto();save()}
 else if(!S.movs.length&&!S.cfg.bienvenida){S.cfg.bienvenida=1;save();setTimeout(()=>{$('#sheet').innerHTML=`<div class="grab"></div><div class="slide"><svg class="splash-logo" viewBox="0 -320 800 325" aria-hidden="true"><path d="M0,0 L50,0 Q200,0 310,-102 L540,-315 L490,-315 Q340,-315 230,-213 Z" fill="var(--ink)"/><path transform="translate(258,0)" d="M0,0 L50,0 Q200,0 310,-102 L540,-315 L490,-315 Q340,-315 230,-213 Z" fill="#7439B8"/></svg><h4>¡Bienvenido a Antiva!</h4><p class="slogan">Anticipá tu futuro financiero.</p><p style="text-align:center">Tu plata ordenada, sin saber de finanzas.<br>¿Querés ver cómo funciona? Son 2 minutos.</p></div><div class="actions" style="flex-direction:column"><button class="btn" onclick="openTutorial(0)">📘 Ver el tutorial</button><button class="btn sec" onclick="closeSheet();demo()">👀 Probar con datos de ejemplo</button><button class="btn ghost" onclick="closeSheet()">Empezar directamente</button></div>`;openSheet()},300)}
 </script>
 </body>

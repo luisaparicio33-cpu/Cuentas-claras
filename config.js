@@ -1,5 +1,5 @@
 // =====================================================================
-//  Cuentas Claras · Configuración del servidor (tarjetas compartidas)
+//  Antiva · Configuración del servidor (tarjetas compartidas)
 //  La completa el titular UNA sola vez y la sube a GitHub junto a index.html.
 //  La app te genera este contenido listo: Ajustes → Tarjetas compartidas →
 //  Configurar servidor → "Copiar config.js".

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#292B38">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co https://dolarapi.com https://api.argentinadatos.com https://cdn.jsdelivr.net; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="description" content="Finanzas personales y familiares: gastos, cuotas, tarjetas, conciliación de resúmenes y efectivo.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -543,7 +544,9 @@ function migrate(d){if(!d.cfg)d.cfg={};const legacy=!d.cfg.lang;const def=defaul
   d.v=2;return d}
 function load(){try{const r=localStorage.getItem(KEY);if(r)return migrate(JSON.parse(r))}catch(e){}return defaults()}
 let S=load();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));S._dirty=(S._dirty||0)+1}catch(e){toast('⚠️ No se pudo guardar en este dispositivo. Exportá un respaldo.')}}
+const ESP_MAX=5e6;function espacioUsado(){try{return(localStorage.getItem(KEY)||'').length}catch(e){return 0}}
+function espacioTxt(){const u=espacioUsado(),pc=Math.round(u/ESP_MAX*100),kb=Math.round(u/1024).toLocaleString(LOC());return`<p class="small ${pc>=70?'neg':''}">${EN()?`Space used on this phone: ${kb} KB of about 4,900 KB (${pc}%)`:`Espacio usado en el teléfono: ${kb} KB de unos 4.900 KB (${pc}%)`}${pc>=70?(EN()?' · Export a backup.':' · Exportá un respaldo.'):''}</p>`}
+function save(){try{const j=JSON.stringify(S);localStorage.setItem(KEY,j);S._dirty=(S._dirty||0)+1;if(j.length>ESP_MAX*0.7&&!save._av){save._av=1;setTimeout(()=>toast(EN()?'⚠️ Phone storage is over 70% full: export a backup':'⚠️ El espacio del teléfono pasó el 70 %: exportá un respaldo'),500)}}catch(e){toast('⚠️ No se pudo guardar en este dispositivo. Exportá un respaldo.')}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 const met=id=>S.metodos.find(m=>m.id===id);
@@ -1661,8 +1664,8 @@ function parseTexto(txt,anioRef,holders){
   return out;
 }
 async function pdfTexto(file){
-  const lib=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
-  lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  const lib=await import(LIB('lib/pdf.min.mjs'));
+  lib.GlobalWorkerOptions.workerSrc=LIB('lib/pdf.worker.min.mjs');
   const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;let txt='';
   for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p);const tc=await pg.getTextContent();const rows={};
     tc.items.forEach(it=>{const y=Math.round(it.transform[5]/3)*3;(rows[y]=rows[y]||[]).push({x:it.transform[4],s:it.str})});
@@ -1994,7 +1997,7 @@ function vAjustes(){
    <label class="f"><span>Tema</span><div class="seg">${[['auto','Automático'],['light','Claro'],['dark','Oscuro']].map(([k,l])=>`<button class="${S.cfg.theme===k?'on':''}" onclick="S.cfg.theme='${k}';save();applyTheme();render()">${l}</button>`).join('')}</div></label></div>
   ${cardInicio()}
   ${lkCard()}
-  <div class="card"><h2 data-h="respaldo">💾 Respaldo${hi('respaldo')}</h2><p class="small" style="margin-top:0">Los datos se guardan sólo en este teléfono. Exportá un respaldo seguido (y antes de cambiar de celular).</p>
+  <div class="card"><h2 data-h="respaldo">💾 Respaldo${hi('respaldo')}</h2><p class="small" style="margin-top:0">Los datos se guardan sólo en este teléfono. Exportá un respaldo seguido (y antes de cambiar de celular).</p>${espacioTxt()}
    <div class="two"><button class="btn sec" onclick="exportJSON()">⬇️ Exportar</button><label class="btn sec" style="text-align:center">⬆️ Importar<input type="file" accept=".json" hidden onchange="importJSON(this.files[0])"></label></div>
    <button class="btn ghost full mt" onclick="askText('Pegá aquí el texto del respaldo','').then(t=>{if(t)restaurar(t)})">Restaurar pegando texto</button>
    <button class="btn ghost full mt" onclick="exportCSV(true)">Exportar todo a CSV (Excel)</button>
@@ -2003,7 +2006,7 @@ function vAjustes(){
   <div class="card"><h2 data-h="compartidas">☁️ Tarjetas compartidas${hi('compartidas')}</h2><p class="small" style="margin-top:0">Para titulares con adicionales: los gastos del adicional te llegan al instante, con aviso en el teléfono.</p>
    <button class="btn full" onclick="openCuenta()">${cloudOK()?(CL().nombre?'☁️ Mi cuenta compartida':'Crear cuenta / ingresar'):'Configurar'}</button></div>
   <div class="card"><h2>❓ Ayuda</h2><p class="small" style="margin-top:0">Tutorial, guía de cada pantalla y glosario de palabras financieras.</p><button class="btn full" onclick="openAyuda()">Abrir ayuda</button></div>
-  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v6.3.0 · ${S.movs.length} movimientos</div>`;
+  <div class="slogan" style="margin-top:14px">${SLOGAN()}</div><div class="small" style="text-align:center;margin:0 0 20px">Antiva v6.4.0 · ${S.movs.length} movimientos</div>`;
   return h;
 }
 let MF=null;
@@ -2154,13 +2157,17 @@ function confirmarImp(){const I=IMPP;const hoy=today();let c=0;
 
 /* ============ Nube: tarjetas adicionales compartidas (Supabase) ============ */
 const cleanUrl=u=>{u=String(u||'').trim();if(!u)return'';const d=u.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);if(d)return'https://'+d[1]+'.supabase.co';if(!/^https?:\/\//i.test(u))u='https://'+u;try{return new URL(u).origin}catch(e){return u}};
-const CFG=()=>{const a=window.CC_CONFIG||{},b=S.cfg.cloudCfg||{};const o={};['supabaseUrl','supabaseKey','vapidPublic'].forEach(k=>o[k]=String(b[k]||a[k]||'').trim());o.supabaseUrl=cleanUrl(o.supabaseUrl);return o};
+const FIX=()=>{const a=window.CC_CONFIG||{};return!!(String(a.supabaseUrl||'').trim()&&String(a.supabaseKey||'').trim())};
+const TZ=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){return''}};
+const CFG=()=>{const a=window.CC_CONFIG||{},b=FIX()?{}:(S.cfg.cloudCfg||{});const o={};['supabaseUrl','supabaseKey','vapidPublic'].forEach(k=>o[k]=String(b[k]||a[k]||'').trim());o.supabaseUrl=cleanUrl(o.supabaseUrl);return o};
 const cloudOK=()=>{const c=CFG();return!!(c.supabaseUrl&&c.supabaseKey)};
 const CL=()=>{if(!S.cloud)S.cloud={vinculos:{},queue:[],lastPull:''};S.cloud.vinculos=S.cloud.vinculos||{};S.cloud.queue=S.cloud.queue||[];return S.cloud};
 const esAdic=m=>!!(m&&m.compartida&&m.compartida.rol==='adicional');
 let _sb=null,_sbUser=null,_rt=null,_flushing=false;
+const LIB=f=>new URL(f,location.href).href;
+const _scr={};function cargarScript(f,listo){if(listo())return Promise.resolve();if(!_scr[f])_scr[f]=new Promise((ok,ko)=>{const e=document.createElement('script');e.src=LIB(f);e.onload=()=>listo()?ok():ko(new Error('No se pudo cargar '+f));e.onerror=()=>{delete _scr[f];ko(new Error('No se pudo cargar '+f+' (¿sin conexión?)'))};document.head.appendChild(e)});return _scr[f]}
 async function sbc(){if(window._sbMock)return window._sbMock;if(_sb)return _sb;const c=CFG();if(!c.supabaseUrl||!c.supabaseKey)throw new Error('El servidor no está configurado');
-  const{createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');_sb=createClient(c.supabaseUrl,c.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'cc-auth'}});return _sb}
+  await cargarScript('lib/supabase.min.js',()=>window.supabase&&window.supabase.createClient);const{createClient}=window.supabase;_sb=createClient(c.supabaseUrl,c.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'cc-auth'}});return _sb}
 async function sesion(){try{const sb=await sbc();const{data}=await sb.auth.getSession();_sbUser=data&&data.session?data.session.user:null}catch(e){_sbUser=null}return _sbUser}
 const errTxt=x=>{const m=String(x&&x.message||x||'');if(/permission denied|42501/i.test(m)||(x&&x.code==='42501'))return'Faltan permisos en el servidor ('+m+'). Ejecutá servidor/permisos.sql en Supabase → SQL Editor.';if(/schema cache|does not exist/i.test(m))return'El servidor no tiene las tablas ('+m+'). Ejecutá servidor/supabase.sql en Supabase → SQL Editor.';if(/Invalid login/i.test(m))return'Email o clave incorrectos';if(/not confirmed/i.test(m))return'Tu email todavía no está confirmado. Buscá el mail de Supabase (revisá Spam) o pedile al titular que desactive "Confirm email" en Supabase.';if(/rate limit/i.test(m))return'Se mandaron demasiados mails de confirmación. Esperá una hora, o que el titular desactive "Confirm email" en Supabase.';if(/signups? not allowed|disabled/i.test(m))return'El servidor no permite crear cuentas nuevas. El titular tiene que habilitar Email en Supabase → Authentication → Sign In / Providers.';if(/valid email|invalid.*email/i.test(m))return'El email no es válido: revisalo (sin espacios).';if(/weak|password should/i.test(m))return'La clave es muy débil: usá al menos 6 caracteres, mejor con letras y números.';if(/already registered/i.test(m))return'Ese email ya tiene cuenta: usá Ingresar';if(/Failed to fetch|NetworkError|Load failed/i.test(m))return'Sin conexión con el servidor';return m};
 function errDlg(t,x){const m=errTxt(x);window._ccTxt=t+': '+m+(x&&x.code?' [código '+x.code+']':'');dlg(`<h3>⚠️ ${esc(t)}</h3><p style="font-size:14px;line-height:1.5">${esc(m)}</p>${x&&x.code?`<p class="small">Código: ${esc(x.code)}</p>`:''}<div class="actions"><button class="btn ghost" onclick="navigator.clipboard.writeText(_ccTxt).then(()=>toast('Copiado ✔'))">Copiar error</button><button class="btn" onclick="dlgClose()">Cerrar</button></div>`)}
@@ -2180,7 +2187,7 @@ async function flushQueue(){const c=CL();if(_flushing||!c.queue.length||!cloudOK
       await avisarTitular(sb,c,{vinculo:op.vinculo,id:op.id,accion:op.op==='del'?'baja':(op.accion||'alta')})}
     c.ultSync=new Date().toISOString();delete c.ultError;save();
   }catch(e){c.ultError=errTxt(e);save()}finally{_flushing=false}}
-async function avisarTitular(sb,c,body){let d='';try{const{data,error}=await sb.functions.invoke('notificar',{body});
+async function avisarTitular(sb,c,body){let d='';try{const{data,error}=await sb.functions.invoke('notificar',{body:Object.assign({tz:TZ()},body)});
     if(error){d=errTxt(error);try{if(error.context&&error.context.json){const j=await error.context.json();d=j.error||d}}catch(_){}}
     else{const en=(data&&data.enviados)||[];d=en.some(x=>x===201||x===200)?'':en.length?'push '+en.join(', '):'sin_subs'}}catch(e){d=errTxt(e)}
   c.ultAviso={t:new Date().toISOString(),d};save()}
@@ -2244,7 +2251,9 @@ async function suscribirRT(){if(_rt||window._sbMock)return;try{const sb=await sb
 let _cloudInit=false;
 async function cloudInit(){
   const hp=new URLSearchParams((location.hash||'').replace(/^#/,''));const hc=hp.get('vincular');
-  if(hp.get('u')&&hp.get('k')){const cur=CFG();if(!cur.supabaseUrl||cleanUrl(hp.get('u'))!==cur.supabaseUrl){S.cfg.cloudCfg={supabaseUrl:cleanUrl(hp.get('u')),supabaseKey:hp.get('k'),vapidPublic:hp.get('v')||cur.vapidPublic||''};_sb=null;save()}}
+  if(hp.get('u')&&hp.get('k')&&!FIX()&&!cloudOK()){const nu=cleanUrl(hp.get('u'));
+    if(/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(nu)&&await ask(EN()?`This invitation connects the app to the server <b>${esc(nu.replace('https://',''))}</b>. Only accept if the link came from someone you know.`:`Esta invitación conecta la app al servidor <b>${esc(nu.replace('https://',''))}</b>. Aceptá solo si el link te lo mandó alguien que conocés.`,EN()?'Connect':'Conectar')){S.cfg.cloudCfg={supabaseUrl:nu,supabaseKey:hp.get('k'),vapidPublic:hp.get('v')||''};_sb=null;save()}}
+  if(hp.get('u')||hp.get('k')||hc){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
   const mm=hc&&/^[A-Za-z0-9]{6}$/.test(hc)?[0,hc]:null;if(mm){S.cfg.codPend=mm[1].toUpperCase();save();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}setTimeout(()=>{closeSheet();openCuenta()},900)}
   if(!cloudOK())return;const c=CL();if(!c.nombre&&!Object.keys(c.vinculos).length&&!S.cfg.codPend)return;
   if(!_cloudInit){_cloudInit=true;
@@ -2260,7 +2269,7 @@ const genCod=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return[...crypto.ge
 async function invitar(mid,nombre){if(!cloudOK()){closeSheet();return openCuenta()}const u=await sesion();if(!u){toast('Primero creá tu cuenta o ingresá');closeSheet();return openCuenta()}
   const m=met(mid);try{const sb=await sbc();const{data,error}=await sb.from('vinculos').insert({tarjeta:m.nombre,adicional_nombre:nombre,cierre:+m.cierre||null,venc:+m.venc||null,cierres:m.cierres||[],codigo:genCod()}).select().single();if(error)throw error;
     CL().vinculos[data.id]={rol:'titular',metodo:mid,nombre,tarjeta:m.nombre,estado:'pendiente',codigo:data.codigo};save();if($('#sheetBg').classList.contains('on')&&MF&&MF.id===mid)drawMetodo();compartirCodigo(data.id);suscribirRT()}catch(x){errDlg('No se pudo crear la invitación',x)}}
-function compartirCodigo(k){const v=CL().vinculos[k];if(!v)return;const cf=CFG();const url=location.origin+location.pathname+'#vincular='+v.codigo+(cf.supabaseUrl?'&u='+encodeURIComponent(cf.supabaseUrl)+'&k='+encodeURIComponent(cf.supabaseKey)+(cf.vapidPublic?'&v='+encodeURIComponent(cf.vapidPublic):''):'');
+function compartirCodigo(k){const v=CL().vinculos[k];if(!v)return;const cf=CFG();const url=location.origin+location.pathname+'#vincular='+v.codigo+(cf.supabaseUrl&&!FIX()?'&u='+encodeURIComponent(cf.supabaseUrl)+'&k='+encodeURIComponent(cf.supabaseKey)+(cf.vapidPublic?'&v='+encodeURIComponent(cf.vapidPublic):''):'');
   const txt=EN()?`Hi ${v.nombre}! So your expenses with the additional ${v.tarjeta} reach me instantly:\n1) Open this link in Chrome and install the Antiva app: ${url}\n2) Create your account (Settings ⚙️ → Shared cards).\n3) If it doesn't fill in automatically, enter the code: ${v.codigo}\nThe code expires in 7 days.`:`Hola ${v.nombre}! Para que tus gastos con la ${v.tarjeta} adicional me lleguen al instante:\n1) Abrí este link en Chrome e instalá la app Antiva: ${url}\n2) Creá tu cuenta (Ajustes ⚙️ → Tarjetas compartidas).\n3) Si no se completa solo, ingresá el código: ${v.codigo}\nEl código vence en 7 días.`;
   window._ccTxt=txt;
   dlg(`<h3>🔗 Invitación para ${esc(v.nombre)}</h3><div style="text-align:center;font-size:32px;font-weight:800;letter-spacing:6px;margin:8px 0;color:var(--pri)">${v.codigo}</div><p class="small" style="margin-top:0">Mandale este mensaje. Cuando cree su cuenta y use el código, la tarjeta queda vinculada.</p><textarea class="in" rows="6" readonly>${esc(txt)}</textarea>
@@ -2330,8 +2339,18 @@ async function openCuenta(){const c=CL();const head=`<div class="grab"></div><h3
   <h3 style="font-size:15px;margin-top:16px">🔄 Sincronización</h3>
   <table class="t"><tr><td>Última</td><td class="n">${c.ultSync?new Date(c.ultSync).toLocaleString(LOC(),{dateStyle:'short',timeStyle:'short'}):'—'}</td></tr><tr><td>Pendientes de enviar</td><td class="n">${c.queue.length}</td></tr>${c.ultAviso?`<tr><td>Último aviso al titular</td><td class="n">${new Date(c.ultAviso.t).toLocaleString(LOC(),{dateStyle:'short',timeStyle:'short'})}</td></tr><tr><td colspan="2" class="small ${c.ultAviso.d?'neg':'pos'}">${esc(avisoTxt(c.ultAviso.d))}</td></tr>`:''}${c.ultError?`<tr><td colspan="2" class="neg small">⚠ ${esc(c.ultError)}</td></tr>`:''}</table>
   <div class="two mt"><button class="btn sec" onclick="(async()=>{await flushQueue();const n=await pull();toast(n?n+' gastos nuevos':'Todo al día ✔');openCuenta()})()">Sincronizar ahora</button><button class="btn ghost" onclick="ccLogout()">Cerrar sesión</button></div>
-  <button class="btn ghost full mt" onclick="openServidor()">⚙️ Configuración del servidor</button>`;
+  ${FIX()?'':'<button class="btn ghost full mt" onclick="openServidor()">⚙️ Configuración del servidor</button>'}
+  <button class="btn ghost full mt" style="color:var(--bad)" onclick="borrarCuenta()">${EN()?'🗑 Delete my account from the server':'🗑 Eliminar mi cuenta del servidor'}</button>`;
   $('#sheet').innerHTML=h}
+async function borrarCuenta(){const en=EN();
+  if(!await ask(en?'<b>Delete your account from the server?</b><br>Your shared cards stop syncing, and the expenses shared through them are deleted from the server. The data on this phone is <b>not</b> deleted.':'<b>¿Eliminar tu cuenta del servidor?</b><br>Las tarjetas compartidas dejan de sincronizar y se borran del servidor los gastos compartidos. Los datos de este teléfono <b>no</b> se borran.',en?'Continue':'Continuar',1))return;
+  const t=await askText(en?'To confirm, type DELETE':'Para confirmar, escribí ELIMINAR','');if(String(t||'').trim().toUpperCase()!==(en?'DELETE':'ELIMINAR'))return toast(en?'Cancelled':'Cancelado');
+  try{const sb=await sbc();try{await borrarSub()}catch(e){}const{data,error}=await sb.functions.invoke('borrar-cuenta',{body:{confirmar:true}});
+    if(error){let m=errTxt(error);try{if(error.context&&error.context.json){const j=await error.context.json();m=j.error||m}}catch(_){}throw new Error(m)}
+    if(_rt){try{sb.removeChannel(_rt)}catch(e){}_rt=null}try{await sb.auth.signOut({scope:'local'})}catch(e){}_sbUser=null;
+    const c=CL();Object.keys(c.vinculos).forEach(k=>{const L=c.vinculos[k];L.estado='revocado';const m=met(L.metodo);if(m&&m.compartida)m.compartida.estado='revocado'});c.queue=[];delete c.nombre;c.push=false;save();render();openCuenta();
+    toast(en?'Account deleted from the server ✔':'Cuenta eliminada del servidor ✔')}
+  catch(x){dlg(`<h3>${en?'Could not delete the account':'No se pudo eliminar la cuenta'}</h3><p class="small">${esc(errTxt(x))}</p><p class="small">${en?'Check that the borrar-cuenta function is deployed (see guide).':'Revisá que la función borrar-cuenta esté publicada en Supabase (ver guía).'}</p><div class="actions"><button class="btn" onclick="dlgClose()">${en?'Close':'Cerrar'}</button></div>`)}}
 function openServidor(){const c=CFG();const fromFile=!!(window.CC_CONFIG&&window.CC_CONFIG.supabaseUrl);
   $('#sheet').innerHTML=`<div class="grab"></div><h3>⚙️ Servidor (solo titular)<button class="x" onclick="closeSheet()">✕</button></h3>
   <p class="small" style="margin-top:0">${fromFile?'✅ La app ya trae la configuración desde <b>config.js</b>. Solo cambiá esto si sabés lo que hacés.':'Seguí la guía <b>GUIA-SERVIDOR</b> del paquete. Cuando tengas los datos de Supabase, pegalos acá y probá la conexión.'}</p>
@@ -2380,7 +2399,7 @@ async function corregirCompartido(id){const mv=S.movs.find(x=>x.id===id);if(!mv)
   const i=numIn(r.i),c=Math.max(1,Math.min(60,parseInt(r.c)||1));if(!(i>0))return toast(en?'Invalid amount':'Importe inválido');
   mv.importe=i;mv.cuotas=c;if(r.f)mv.fecha=r.f;mv.desc=r.d;marcarCorr(mv);save();closeSheet();render();toast(en?'Corrected. Send it to update their phone.':'Corregido. Envialo para actualizar su teléfono.')}
 function aplicarCorrAdic(g){const o=String(g.origen||'');const tipo=o.startsWith('corr:')?'corr':o.startsWith('del:')?'del':null;if(!tipo)return null;if(g.borrado)return 0;
-  const orig=o.slice(tipo.length+1);const ix=S.movs.findIndex(x=>x.id===orig);if(ix<0)return 0;const prev=Object.assign({},S.movs[ix]);
+  const orig=o.slice(tipo.length+1);const LV=CL().vinculos[g.vinculo];const ix=S.movs.findIndex(x=>x.id===orig);if(ix<0)return 0;if(!LV||LV.rol!=='adicional'||S.movs[ix].metodo!==LV.metodo){try{console.warn('Antiva: corrección ignorada (otra tarjeta)',g.vinculo,orig)}catch(e){}return 0}const prev=Object.assign({},S.movs[ix]);
   if(tipo==='del'){S.movs.splice(ix,1);try{cloudTrack(prev,null)}catch(e){}return 1}
   const mv=S.movs[ix];mv.fecha=String(g.fecha).slice(0,10);mv.importe=+g.importe;mv.moneda=g.moneda||mv.moneda;mv.cuotas=+g.cuotas||1;if(g.descripcion)mv.desc=g.descripcion;
   if(g.categoria&&S.cats.some(x=>x.id===g.categoria&&x.tipo==='gasto'))mv.cat=g.categoria;mv.corrTit={t:today()};try{cloudTrack(prev,mv)}catch(e){}return 1}
@@ -2886,8 +2905,8 @@ function pegarAviso(){dlg(`<h3>📋 Pegar texto de un aviso</h3><p class="small"
   try{navigator.clipboard&&navigator.clipboard.readText&&navigator.clipboard.readText().then(v=>{const el=$('#avisoTxt');if(el&&!el.value&&v&&/\d/.test(v))el.value=v}).catch(()=>{})}catch(e){}}
 function procesarTexto(txt,fuente,archivo){if(!txt||!txt.trim())return toast('No hay texto para analizar');const p=parseAviso(txt);const it=agregarPend(p,fuente,archivo,{tipo:'texto',texto:String(txt).slice(0,2500)});
   if(!p.ok){toast('No encontré el importe: completalo a mano');}confirmarPend(it.id);render()}
-async function ocrImagen(file){if(!window.Tesseract){await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
-  const T=window.Tesseract;const w=await T.createWorker(EN()?'eng':'spa');try{await w.setParameters({tessedit_pageseg_mode:'3'})}catch(e){}
+async function ocrImagen(file){await cargarScript('lib/tesseract.min.js',()=>window.Tesseract);
+  const T=window.Tesseract;const w=await T.createWorker(EN()?'eng':'spa',1,{workerPath:LIB('lib/worker.min.js'),corePath:LIB('lib/')});try{await w.setParameters({tessedit_pageseg_mode:'3'})}catch(e){}
   let bmp=null;try{bmp=await createImageBitmap(file)}catch(e){}
   const lienzo=(maxDim,umbral,recorte)=>{if(!bmp)return file;const ch=recorte?Math.round(bmp.height*recorte):bmp.height;const sc=Math.min(2,maxDim/Math.max(bmp.width,ch));const W=Math.round(bmp.width*sc),H=Math.round(ch*sc);const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(bmp,0,0,bmp.width,ch,0,0,W,H);
     if(umbral){const d=x.getImageData(0,0,W,H),a=d.data;for(let i=0;i<a.length;i+=4){const g=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2];const v=g>200?255:g<110?0:Math.round((g-110)*255/90);a[i]=a[i+1]=a[i+2]=v}x.putImageData(d,0,0)}return c};

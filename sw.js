@@ -1,4 +1,4 @@
-const C='cc-v51';const A=['./','./index.html','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./plantilla-importacion.xlsx'];
+const C='cc-v52';const A=['./','./index.html','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./plantilla-importacion.xlsx'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(A)).catch(()=>{}));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim()});
 // Recibir comprobantes compartidos desde otras apps (Web Share Target)
@@ -8,8 +8,11 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.me
    for(let i=0;i<files.length;i++)await c.put('./__share/f'+i,new Response(files[i],{headers:{'Content-Type':files[i].type||'application/octet-stream'}}));
    await c.put('./__share/meta',new Response(JSON.stringify({text,files:files.map(f=>({name:f.name,type:f.type}))}),{headers:{'Content-Type':'application/json'}}))}catch(_){}
   return Response.redirect('./?share=1',303)})())});
+// Red primero; en caché solo respuestas correctas del propio sitio. Las páginas se guardan sin parámetros (una sola entrada).
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);if(u.origin!==location.origin)return;
- e.respondWith(fetch(e.request).then(r=>{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r}).catch(()=>caches.match(e.request).then(r=>r||caches.match('./index.html'))))});
+ const nav=e.request.mode==='navigate';const key=nav?new Request(u.origin+u.pathname):e.request;
+ e.respondWith(fetch(e.request).then(r=>{if(r.ok&&r.type==='basic'){const cp=r.clone();e.waitUntil(caches.open(C).then(c=>c.put(key,cp)))}return r})
+  .catch(()=>caches.match(key,{ignoreSearch:nav}).then(r=>r||(nav?caches.match('./index.html'):undefined)).then(r=>r||Response.error())))});
 // Notificaciones push (gastos de tarjetas adicionales)
 self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(_){d={body:e.data?e.data.text():''}}
  e.waitUntil(Promise.all([
